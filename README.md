@@ -19,6 +19,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v2.5:** un solo botón Encender/Apagar según el estado. El Watchdog comparte con los tableros (V_31_14) el estado de los botones 1-18 («gana el cambio más reciente», mensajes 0xB1/0xB2 de 14 bytes) y lo guarda si no hay ninguno encendido. Los aparatos sin IP salen en el panel con luz azul y su botón, y también los botones encendidos que no están en Aparatos.
+
 **v2.4:** pestaña 🧩 Periféricos: emisor RF (FS1000A o CC1101), emisor y receptor IR y sensor DHT22/DHT11, todos opcionales. Sin emisor RF, se lo pide a los tableros por orden de prioridad (`GET /rfCodigo?c=CODIGO`, que el tablero tiene que saber atender). 30 botones ya creados, hasta 50. Si se apaga un aparato vigilado desde un tablero y el enchufe lo confirma, no se vuelve a encender.
 
 **v2.3:** títulos de grupo, pestaña 🎛️ Botones (30 botones ESP-NOW o RF para encender y apagar a mano; lo que apagas tú no se vuelve a encender solo), aparatos que se arrastran también en el panel y foto en el panel. Las páginas van comprimidas: se cambian en `paginas/paginas.h` y luego se ejecuta `python paginas/comprimir.py`.
@@ -94,6 +96,7 @@ En **⚙️ CONFIG → BACKUP** puedes descargar `watchdog_config.json` con toda
 | `WatchdogWeb.h` | Configuración, estructuras y prototipos |
 | `WatchdogWeb.cpp` | Páginas web, backup e importación, WiFi multi-red |
 | `WatchdogPerifericos.cpp` / `WatchdogHardware.cpp/.h` | Periféricos y tableros / lo que toca los pines |
+| `WatchdogSincro.cpp` | Estado compartido con los tableros |
 | `WatchdogPaginas.h` | Páginas nuevas: panel, aparatos, actualizar y ayuda |
 | `WatchdogPing.cpp` | Comprobaciones, ciclo de vigilancia y registro |
 | `WatchdogDecision.h` | Las reglas: cuándo se corta la corriente y cuándo no |

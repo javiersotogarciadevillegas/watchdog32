@@ -82,13 +82,14 @@ static volatile bool     ackLlego = false;
 static volatile uint8_t avisoEnchufe[256];     // 1 = apagado y 2 = encendido por otro: lo atiende loop()
 
 static void apuntarEstado(uint8_t id, bool on, bool conf) {
+  sincroCambio(id, on);
   uint8_t antes = estadoID[id];
   if (conf) estadoID[id] = on ? EST_ON_CONF : EST_OFF_CONF;
   else if (antes == EST_NOSE || (antes == EST_ON || antes == EST_ON_CONF) != on) estadoID[id] = on ? EST_ON : EST_OFF;
 }
 
 void OnDataRecv(const esp_now_recv_info_t* info, const uint8_t* datos, int len) {
-  if (len != (int)sizeof(struct_ack)) return;
+  if (sincroRecibir(datos, len) || len != (int)sizeof(struct_ack)) return;
   if (datos[0] != 0xAC || datos[1] == 0 || datos[3] != 0) {
     // Una orden de un tablero, la Alexa...: sirve para saber cómo han quedado los enchufes
     int32_t v;
@@ -192,6 +193,7 @@ bool enviarESPNOWseguro(int controlValue, bool* confirma) {
     for (int t = 0; t < 70 && !ackLlego; t++) delay(10);
   }
   *confirma = ackLlego;
+  if (enviado) sincroCambio(ackId, ackEstado);
   if (!ackLlego && enviado) estadoID[ackId] = ackEstado ? EST_ON : EST_OFF;
   ackId = 0;
   xSemaphoreGive(ordenMutex);
@@ -444,6 +446,7 @@ void setup() {
   cargarPendientesNVS();
   cargarBotonesNVS();
   cargarPerifNVS();
+  cargarSincro();
 
   // 7. Conectar WiFi — multi-red
   conectarWiFiMultiRed();
@@ -496,6 +499,7 @@ void loop() {
   procesarWeb();
   atenderPerifericos();
   atenderAvisosEnchufe();
+  atenderSincro();
 #if CON_OTA_ARDUINO
   ArduinoOTA.handle();
 #endif

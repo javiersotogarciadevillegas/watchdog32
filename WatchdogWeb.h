@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v2.4"
+#define VERSION_WD      "v2.5"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -361,6 +361,15 @@ String ponerBotones(const String& texto);
 bool   guardarBotonesNVS();
 void   cargarBotonesNVS();
 String pulsarBoton(int n, bool encender, bool* confirma, String& aviso);
+String pulsarAparato(int i, bool corriente, bool* confirma, String& aviso);   // los que no tienen IP
+// 🔄 Estado compartido con los tableros (WatchdogSincro.cpp)
+void    sincroCambio(int id, bool on);
+bool    sincroRecibir(const uint8_t* d, int len);
+long    sincroOido();
+void    cargarSincro();
+void    atenderSincro();
+uint8_t estadoBoton(const BotonWeb& b);
+bool    registrarPeer(const uint8_t* mac);
 void actuarSobreDispositivo(int idx, const String& motivo);
 void anadirLog(const String& dispositivo, const String& evento);
 String macToString(const uint8_t* mac);

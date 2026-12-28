@@ -29,7 +29,7 @@ String formatUptime(unsigned long ms) {
 // ============================================================
 // PÁGINAS FIJAS — los estilos van en /estilo.css (el navegador los guarda)
 // ============================================================
-static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v2'>"; }
+static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v4'>"; }
 
 // Las páginas van comprimidas (gzip) y las abre el navegador. Se cambian en paginas/paginas.h
 template <size_t N> static void paginaFija(const uint8_t (&gz)[N]) {
@@ -162,6 +162,15 @@ void handleAccion() {
     else if (!ponerOrden(server.arg("v"))) { server.send(400, "text/plain", "Orden no valido"); return; }
     else if (server.hasArg("t")) ponerTitulos(server.arg("t"));
     if (!guardarOrdenNVS()) { server.send(500, "text/plain", "No se ha podido guardar"); return; }
+  } else if (a == "corriente") {
+    if (!server.hasArg("i") || i < 0 || i >= MAX_DISPOSITIVOS || dispositivos[i].ip.length() || !dispositivos[i].usarESPNOW) {
+      server.send(409, "application/json", "{\"error\":\"Ese aparato ha cambiado: recarga la página\"}"); return;
+    }
+    bool conf;
+    String aviso, error = pulsarAparato(i, server.arg("v") == "1", &conf, aviso);
+    if (error.length()) { server.send(409, "application/json", "{\"error\":\"" + jsonEscape(error) + "\"}"); return; }
+    server.send(200, "application/json", "{\"ok\":true}");
+    return;
   } else if (a == "boton") {
     // Se comprueba también el nombre, por si los botones se han cambiado desde otro sitio
     if (!server.hasArg("i") || i < 0 || i >= numBotones || server.arg("n") != botones[i].nombre) {
@@ -453,7 +462,10 @@ void handleEstado() {
     }
     const Dispositivo& d = dispositivos[i];
     if (d.nombre.length() == 0 && d.ip.length() == 0) continue;
-    const char* est = esperandoReencender[i] ? "apagado" : apagadoAdrede[i] ? "adrede" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
+    bool solo = d.ip.length() == 0 && d.usarESPNOW;      // sin IP: solo se enciende y se apaga
+    uint8_t e = d.usarESPNOW ? estadoID[d.numBoton] : EST_NOSE;
+    int corriente = e == EST_NOSE ? 0 : (e == EST_ON || e == EST_ON_CONF) == d.estadoESP ? 2 : 1;
+    const char* est = solo ? "solo" : esperandoReencender[i] ? "apagado" : apagadoAdrede[i] ? "adrede" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
                     : enPausa(i) ? "pausa" : ultimoResultado[i] == R_VIVO ? "ok" : ultimoResultado[i] == R_A_MEDIAS ? "medias"
                     : ultimoResultado[i] == R_MUERTO ? "caido" : "esperando";
     String fecha;
@@ -461,11 +473,26 @@ void handleEstado() {
     if (!primero) j += ",";
     primero = false;
     j += "{\"i\":" + String(i) + ",\"nombre\":\"" + jsonEscape(d.nombre) + "\",\"ip\":\"" + jsonEscape(d.ip) + "\",\"est\":\"" + est + "\"";
+    if (d.usarESPNOW) j += ",\"enc\":" + String(corriente) + ",\"num\":" + String(d.numBoton);
     j += ",\"fallos\":" + String(fallosActuales[i]) + ",\"lim\":" + String(fallosNecesarios(d.maxFallos, ultimoResultado[i] == R_A_MEDIAS)) + ",\"ms\":" + String(latenciaMs[i]);
     j += ",\"disp\":" + String(totalMiradas[i] ? (int)((uint64_t)totalOK[i] * 100 / totalMiradas[i]) : -1);
     j += ",\"uok\":\"" + (tiempoUltimoOK[i] ? "hace " + formatUptime(millis() - tiempoUltimoOK[i]) : String("—")) + "\"";
     j += ",\"tot\":" + String(reiniciosTotales[i]) + ",\"fecha\":\"" + fecha + "\",\"enchufe\":" + String(confirmado[i]);
     j += ",\"metodo\":" + String(d.usarESPNOW || (d.usarRF && d.codigoRF) ? "true" : "false") + ",\"pausa\":" + String(restanS(pausaDesde[i], pausaMs[i])) + "}";
+    mandarTrozo(j);
+  }
+  // Botones encendidos que no están en 📡 Aparatos
+  j += "],\"bot\":[";
+  primero = true;
+  for (int n = 0; n < numBotones; n++) {
+    const BotonWeb& b = botones[n];
+    uint8_t e = estadoBoton(b);
+    bool esta = e != EST_ON && e != EST_ON_CONF;
+    for (int i = 0; i < MAX_DISPOSITIVOS && !esta; i++)
+      esta = b.tipo == BOTON_ESPNOW && dispositivos[i].usarESPNOW && dispositivos[i].numBoton == b.id && (dispositivos[i].nombre.length() || dispositivos[i].ip.length());
+    if (esta) continue;
+    j += String(primero ? "" : ",") + "{\"i\":" + String(n) + ",\"n\":\"" + jsonEscape(b.nombre) + "\"}";
+    primero = false;
     mandarTrozo(j);
   }
   j += "]}";
@@ -479,11 +506,11 @@ void handleApiBotones() {
   if (!checkAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
   empezarJSON();
-  String j = "{\"max\":" + String(MAX_BOTONES) + ",\"b\":[";
+  String j = "{\"max\":" + String(MAX_BOTONES) + ",\"tab\":" + String(sincroOido()) + ",\"b\":[";
   for (int i = 0; i < numBotones; i++) {
     const BotonWeb& b = botones[i];
     j += String(i ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(b.id);
-    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(b.tipo == BOTON_ESPNOW ? estadoID[b.id] : b.estado) + "}";
+    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(estadoBoton(b)) + "}";
     mandarTrozo(j);
   }
   j += "]}";

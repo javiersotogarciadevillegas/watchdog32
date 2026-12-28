@@ -5,7 +5,7 @@
 // después de cambiar algo, ejecuta  python paginas/comprimir.py
 #include <Arduino.h>
 
-#define CABECERA_HTML "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><link rel='stylesheet' href='/estilo.css?v3'>"
+#define CABECERA_HTML "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><link rel='stylesheet' href='/estilo.css?v4'>"
 #define MENU_HTML "<nav class='nav'><a href='/'>🏠 Panel</a><a href='/dispositivos'>📡 Aparatos</a><a href='/botones'>🎛️ Botones</a><a href='/perifericos'>🧩 Periféricos</a><a href='/log'>📋 Registro</a><a href='/configWiFi'>📶 WiFi</a><a href='/config'>⚙️ Config</a><a href='/update'>⬆️ Actualizar</a><a href='/ayuda'>📖 Ayuda</a></nav>"
 
 static const char CSS_FICHERO[] PROGMEM = R"css(
@@ -36,7 +36,7 @@ input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#38bdf8;flex:n
 small,.nota{color:#94a3b8;font-size:.8rem}
 .rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
 .ap{background:#1e293b;border:1px solid #334155;border-left:6px solid #64748b;border-radius:12px;padding:14px}
-.ap.ok{border-left-color:#22c55e}.ap.mal{border-left-color:#ef4444}.ap.med{border-left-color:#f59e0b}
+.ap.ok{border-left-color:#22c55e}.ap.azul{border-left-color:#38bdf8}.azul .e{color:#38bdf8}.gordo{flex:1;padding:14px}.ap.mal{border-left-color:#ef4444}.ap.med{border-left-color:#f59e0b}
 .ap b.n{font-size:1.08rem;overflow-wrap:anywhere}.ap .e{font-weight:bold;margin:6px 0}.ok .e{color:#4ade80}.mal .e{color:#f87171}.med .e{color:#fbbf24}
 .ap dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:.84rem;margin-bottom:10px}.ap dt{color:#94a3b8}.ap dd{overflow-wrap:anywhere}
 details{border:1px solid #334155;border-radius:10px;padding:10px 14px;margin-bottom:10px;background:#1e293b}summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
@@ -94,7 +94,7 @@ static const char PAG_PANEL[] PROGMEM = CABECERA_HTML R"html(<title>🐕 Watchdo
 <button onclick="pausa(-1,15)">⏸️ Pausar 15 min</button><button onclick="pausa(-1,60)">⏸️ Pausar 1 h</button><button class="btn-green" onclick="pausa(-1,0)">▶️ Reanudar</button>
 <small style="flex-basis:100%">Pausa la vigilancia antes de grabar el programa de una cámara o de desenchufar algo, para que no se le corte la corriente a medias.</small></div>
 <label class="chk" style="margin:0 4px 12px"><input type="checkbox" id="porip"><span>🔢 Ordenar por IP <small>(sin marcar: en tu orden, y puedes arrastrar los aparatos aquí mismo; en el móvil, mantenlos pulsados)</small></span></label>
-<div class="rejilla" id="aps"></div>
+<div class="rejilla" id="aps"></div><div class="rejilla" id="luces" style="margin-top:12px"></div>
 <p style="text-align:center;margin-top:14px"><a class="btn btn-green" style="text-decoration:none;display:inline-block" href="/dispositivos#nuevo">➕ Añadir aparato</a></p>
 <div class="fila" style="justify-content:center;margin-top:10px"><button id="pon">📷 Poner una foto</button><button id="quita" hidden>🗑️ Quitar foto</button><input type="file" id="fich" accept="image/*" hidden><small id="fotoMsg" role="status"></small></div>
 <details style="margin-top:14px"><summary>🧪 Mandar una orden suelta (para pruebas)</summary>
@@ -102,7 +102,7 @@ static const char PAG_PANEL[] PROGMEM = CABECERA_HTML R"html(<title>🐕 Watchdo
 <form action="/testRF" method="POST"><label>Código RF 433 MHz<input type="number" name="codigoRF" min="1" max="16777215" required placeholder="12345678"></label><br><button class="btn-orange">📻 Enviar RF</button></form></div></details>
 <script>
 )html" JS_POR_IP JS_GRUPOS JS_ARRASTRAR R"html(const $=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-const NOTA={ok:['✅ Funciona','ok'],inactivo:['— Sin vigilar',''],apagado:['⏳ Apagado, ahora vuelve','med'],gracia:['🛡️ Arrancando','med'],pausa:['⏸️ En pausa','med'],esperando:['🔎 Sin comprobar todavía',''],medias:['⚠️ Responde al ping, pero no su página','med'],caido:['❌ No responde','mal'],adrede:['🎛️ Apagado por ti con un botón','med'],sinip:['❓ Falta la IP','med']};
+const NOTA={ok:['✅ Funciona','ok'],inactivo:['— Sin vigilar',''],apagado:['⏳ Apagado, ahora vuelve','med'],gracia:['🛡️ Arrancando','med'],pausa:['⏸️ En pausa','med'],esperando:['🔎 Sin comprobar todavía',''],medias:['⚠️ Responde al ping, pero no su página','med'],caido:['❌ No responde','mal'],adrede:['🎛️ Apagado a propósito: no se vigila','med'],sinip:['❓ Falta la IP','med']};
 async function mandar(d){await fetch('/accion',{method:'POST',body:new URLSearchParams(d)});ver()}
 function pausa(i,m){mandar({a:'pausa',i:i,min:m})}
 function reiniciar(i,n){if(confirm('¿Cortar la corriente a «'+n+'» y volver a encenderlo?'))mandar({a:'reiniciar',i:i})}
@@ -114,6 +114,8 @@ $('pon').onclick=()=>$('fich').click();$('quita').onclick=()=>{if(confirm('¿Qui
 $('fich').onchange=async e=>{const a=e.target.files[0];e.target.value='';if(!a)return;$('fotoMsg').textContent='Subiendo...';const u=URL.createObjectURL(a);try{const m=new Image();m.src=u;try{await m.decode()}catch(_){throw Error('No se puede abrir esa imagen. Prueba con una JPG o PNG.')}
 const l=Math.min(m.naturalWidth,m.naturalHeight);let b;for(const [t,q] of [[480,.85],[480,.7],[400,.65],[320,.6],[240,.5]]){const c=E('canvas');c.width=c.height=t;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,t,t);x.drawImage(m,(m.naturalWidth-l)/2,(m.naturalHeight-l)/2,l,l,0,0,t,t);b=await new Promise(s=>c.toBlob(s,'image/jpeg',q));if(b.size<40000)break}
 const f=new FormData();f.append('foto',b,'foto.jpg');const r=await fetch('/foto',{method:'POST',body:f});if(!r.ok)throw Error(await r.text());$('fotoMsg').textContent='✅ Foto guardada';ver()}catch(x){$('fotoMsg').textContent='❌ '+(x.message||'No se pudo subir')}URL.revokeObjectURL(u)};
+async function luz(a,i,n,v){const r=await fetch('/accion',{method:'POST',body:new URLSearchParams({a,i,n,v})}).catch(()=>0);if(!r||!r.ok)alert(r?(await r.json().catch(()=>({}))).error||'No se ha podido':'El Watchdog no contesta');html='';ver()}
+function interruptor(on,f){const b=E('button','gordo '+(on?'btn-red':'btn-green'),on?'Apagar':'Encender');b.onclick=()=>{b.disabled=true;b.textContent='📡 Mandando...';f(on?0:1)};return b}
 async function colocado(){const r=await fetch('/accion',{method:'POST',body:new URLSearchParams({a:'orden',v:[...$('aps').children].map(e=>e.dataset.i).join()})}).catch(()=>0);if(!r||!r.ok)alert('No se pudo guardar el orden');html='';ver()}
 async function ver(){if(llevando)return;let d;try{const r=await fetch('/estado',{cache:'no-store'});if(!r.ok)throw 0;d=await r.json();if(llevando)return}catch(e){$('barra').textContent='📴 El Watchdog no contesta. Reintentando...';return}
 $('barra').innerHTML='';[['IP ',d.ip],['  ·  WiFi ',d.ssid+' ('+d.rssi+' dBm)'],['  ·  Canal ',d.canal],['  ·  Encendido ',d.uptime],['  ·  ',d.ver],...(d.temp?[['  ·  🌡️ ',d.temp.length?d.temp[0].toFixed(1).replace('.',',')+' °C, humedad '+d.temp[1]+' %':'sin lectura']]:[])].forEach(p=>{$('barra').append(p[0],E('span','',p[1]))});
@@ -121,14 +123,14 @@ $('avisos').innerHTML='';const av=[];if(d.clave1234)av.push('⚠️ Sigues con l
 if(d.red==1)av.push('🌐 El router no contesta: no se reinicia nada hasta que vuelva.');if(d.red==2)av.push('🌐 Han caído varios aparatos a la vez: parece un fallo de la red. Se espera un rato antes de reiniciar nada.');
 if(d.arranque>0)av.push('🛡️ Recién encendido: no se reinicia nada hasta dentro de '+d.arranque+' s.');av.forEach(t=>$('avisos').append(E('div','aviso',t)));
 $('pausaTxt').textContent=d.pausa>0?'⏸️ Todo en pausa: quedan '+Math.ceil(d.pausa/60)+' min':'🟢 Vigilando';
-ponFoto(d.foto);IP=d.porip;$('porip').checked=IP;if(IP)d.aps=porGrupos(d.aps);const s=JSON.stringify([IP,d.aps]);if(s==html)return;html=s;$('aps').innerHTML='';
+ponFoto(d.foto);IP=d.porip;$('porip').checked=IP;if(IP)d.aps=porGrupos(d.aps);const s=JSON.stringify([IP,d.aps,d.bot]);if(s==html)return;html=s;$('aps').innerHTML=$('luces').innerHTML='';if(d.bot.length)$('luces').append(E('div','grupo','🎛️ Encendido desde los botones'));d.bot.forEach(b=>{const c=E('div','ap azul'),z=E('div','fila');c.append(E('b','n',b.n),E('div','e','🔵 Encendido'));z.append(interruptor(1,v=>luz('boton',b.i,b.n,v)));c.append(z);$('luces').append(c)});
 if(!d.aps.length)$('aps').append(E('p','nota','Todavía no hay aparatos. Pulsa ➕ Añadir aparato.'));
-d.aps.forEach(a=>{if(a.g!=null){const t=E('div','grupo',a.g);t.dataset.i=a.i;$('aps').append(t);return}const n=NOTA[a.est]||['?',''],c=E('div','ap '+n[1]);c.append(E('b','n',a.nombre||a.ip||'Aparato '+(a.i+1)));
+d.aps.forEach(a=>{if(a.g!=null){const t=E('div','grupo',a.g);t.dataset.i=a.i;$('aps').append(t);return}const n=a.est=='solo'?[['❔ No se sabe cómo está',''],['⚪ Apagado',''],['🔵 Encendido','azul']][a.enc]:NOTA[a.est]||['?',''],c=E('div','ap '+n[1]);c.append(E('b','n',a.nombre||a.ip||'Aparato '+(a.i+1)));
 c.append(E('div','e',n[0]+(a.fallos?' ('+a.fallos+' de '+a.lim+' fallos)':'')));const l=E('dl');const f=(k,v)=>{l.append(E('dt','',k),E('dd','',v))};
-f('IP',a.ip||'—');if(a.ms)f('Tarda',a.ms+' ms');if(a.disp>=0)f('Contesta',a.disp+' % de las veces');f('Última vez bien',a.uok);f('Reinicios',a.tot+(a.fecha?' (último: '+a.fecha+')':''));
+if(a.est=='solo')f('Enchufe','ESP-NOW nº '+a.num+' · sin IP, no se vigila');else{f('IP',a.ip||'—');if(a.enc)f('Corriente',a.enc==2?'🔵 dada':'⚪ cortada');if(a.ms)f('Tarda',a.ms+' ms');if(a.disp>=0)f('Contesta',a.disp+' % de las veces');f('Última vez bien',a.uok);f('Reinicios',a.tot+(a.fecha?' (último: '+a.fecha+')':''))}
 if(a.enchufe)f('Enchufe',a.enchufe==1?'✅ confirmó la última orden':'⚠️ no confirmó la última orden');c.append(l);
-const z=E('div','fila');if(a.metodo){const b=E('button','btn-orange','🔄 Reiniciar');b.disabled=a.est=='apagado';b.onclick=()=>reiniciar(a.i,a.nombre||a.ip);z.append(b)}else z.append(E('small','malo','Sin ESP-NOW ni RF: no se puede reiniciar'));
-if(a.est!='inactivo'){const p=E('button','',a.pausa>0?'▶️ Reanudar ('+Math.ceil(a.pausa/60)+' min)':'⏸️ Pausar 30 min');p.onclick=()=>pausa(a.i,a.pausa>0?0:30);z.append(p)}
+const z=E('div','fila');if(a.est=='solo')z.append(interruptor(a.enc==2,v=>luz('corriente',a.i,a.nombre,v)));else if(a.metodo){const b=E('button','btn-orange','🔄 Reiniciar');b.disabled=a.est=='apagado';b.onclick=()=>reiniciar(a.i,a.nombre||a.ip);z.append(b)}else z.append(E('small','malo','Sin ESP-NOW ni RF: no se puede reiniciar'));
+if(a.est!='inactivo'&&a.est!='solo'){const p=E('button','',a.pausa>0?'▶️ Reanudar ('+Math.ceil(a.pausa/60)+' min)':'⏸️ Pausar 30 min');p.onclick=()=>pausa(a.i,a.pausa>0?0:30);z.append(p)}
 c.append(z);c.dataset.i=a.i;if(!IP){c.classList.add('movible');movible($('aps'),c,()=>!IP,colocado)}$('aps').append(c)})}
 ver();setInterval(ver,3000);
 </script></body></html>)html";
@@ -141,7 +143,7 @@ static const char PAG_APARATOS[] PROGMEM = CABECERA_HTML R"html(<title>📡 Apar
 <div class="fila" style="justify-content:center;position:sticky;bottom:0;background:#0f172a;padding:12px"><button class="btn-green" id="guardar">💾 Guardar cambios</button></div>
 <script>
 )html" JS_POR_IP JS_GRUPOS JS_ARRASTRAR R"html(const $=i=>document.getElementById(i);let D=[],G=[];
-const C=[['nom','Nombre','text','maxlength=32'],['ip','IP','text','maxlength=64 placeholder=192.168.1.100'],['tipo','Cómo se comprueba','sel',[['0','Página web (cámaras, tableros)'],['1','Ping (cualquier aparato)'],['2','Puerto abierto']]],['pto','Puerto (80 si no sabes)','number','min=1 max=65535'],
+const C=[['nom','Nombre','text','maxlength=32'],['ip','IP (vacía si no tiene)','text','maxlength=64 placeholder=192.168.1.100'],['tipo','Cómo se comprueba','sel',[['0','Página web (cámaras, tableros)'],['1','Ping (cualquier aparato)'],['2','Puerto abierto']]],['pto','Puerto (80 si no sabes)','number','min=1 max=65535'],
 ['uESP','📡 Reiniciar por ESP-NOW','chk'],['bot','Nº de botón / ID del enchufe','number','min=1 max=255'],['est','El relé, con el aparato funcionando, está','sel',[['1','ENCENDIDO (ON)'],['0','APAGADO (OFF)']]],
 ['uRF','📻 Reiniciar por RF 433 MHz','chk'],['rf','Código RF de apagar','number','min=0 max=16777215'],['rfon','Código RF de encender (0 = el mismo)','number','min=0 max=16777215'],
 ['mFal','Fallos seguidos para actuar','number','min=1 max=10'],['tAp','Segundos apagado','number','min=1 max=60'],['tGr','Segundos que tarda en arrancar','number','min=10 max=300'],['mac','MAC (solo para apuntarla)','text','maxlength=17']];
@@ -172,7 +174,7 @@ const val=(i,c)=>{const e=$('a'+i).querySelector('[data-c='+c+']');return e.type
 const IPOK=s=>/^(\d{1,3})(\.\d{1,3}){3}$/.test(s)?s.split('.').every(n=>n<256):/^[a-z0-9-]*[a-z][a-z0-9.-]*$/i.test(s);
 function cambiado(i){return ['act',...C.map(c=>c[0])].some(c=>String(val(i,c))!=String(D[i][c]))}
 function rev(i){const t=$('a'+i),a=[],act=val(i,'act'),ip=val(i,'ip');t.querySelector('.tit').textContent=(act?'🟢 ':'⚪ ')+(visibles().filter(x=>num(x)<D.length).indexOf(t)+1)+'. '+(val(i,'nom')||'(vacío)')+(ip?' · '+ip:'')+(cambiado(i)?' ✏️':'');
-if(ip&&!IPOK(ip))a.push('La IP no parece correcta.');if(act&&!ip)a.push('Falta la IP.');if(act&&!val(i,'uESP')&&!(val(i,'uRF')&&+val(i,'rf')))a.push('Sin ESP-NOW ni RF solo avisará: no podrá reiniciarlo.');
+if(ip&&!IPOK(ip))a.push('La IP no parece correcta.');if(!ip&&val(i,'nom'))a.push(val(i,'uESP')?'Sin IP no se puede vigilar, pero sale en el panel con su luz azul y su botón.':'Falta la IP.');if(act&&!val(i,'uESP')&&!(val(i,'uRF')&&+val(i,'rf')))a.push('Sin ESP-NOW ni RF solo avisará: no podrá reiniciarlo.');
 if(ip)D.forEach((_,j)=>{if(j!=i&&$('a'+j)&&val(j,'ip')==ip)a.push('«'+(val(j,'nom')||'Otro aparato')+'» tiene la misma IP.')});
 if(val(i,'uRF')&&+val(i,'rf')&&!+val(i,'rfon'))a.push('Con un solo código RF no se sabe si queda encendido o apagado. Si tu enchufe tiene dos (ON y OFF), pon los dos.');
 t.querySelector('p.malo').textContent=a.length?'⚠️ '+a.join(' '):''}
@@ -186,22 +188,22 @@ window.onbeforeunload=e=>{if(D.some((_,i)=>$('a'+i)&&cambiado(i)))e.preventDefau
 static const char PAG_BOTONES[] PROGMEM = CABECERA_HTML R"html(<title>🎛️ Botones</title></head><body>
 <h1>🎛️ Botones</h1>)html" MENU_HTML R"html(
 <div id="msg" class="sub" role="status">Cargando...</div>
-<div class="rejilla" id="bs"></div>
+<div class="rejilla" id="bs"></div><p class="nota" id="tab" style="text-align:center;margin-top:12px"></p>
 <div class="fila" style="justify-content:center;position:sticky;bottom:0;background:#0f172a;padding:12px"><button id="edita">✏️ Crear y cambiar botones</button><button class="btn-blue" id="mas" hidden>➕ Añadir botón</button><button class="btn-green" id="guarda" hidden>💾 Guardar</button><button id="deja" hidden>Cancelar</button></div>
 <script>
 )html" JS_ARRASTRAR R"html(const $=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 let B=[],MAX=30,html='',ed=false,ocup=false;const di=t=>$('msg').textContent=t;const hex=v=>v?v.toString(16).toUpperCase().padStart(6,'0'):'',nhex=s=>parseInt(s.replace(/^0x/i,'').replace(/[^0-9a-f]/gi,''),16)||0;
-const EST=['❔ No se sabe cómo está','⚪ Apagado','🟢 Encendido','⚪ Apagado (confirmado)','🟢 Encendido (confirmado)'];
+const EST=['❔ No se sabe cómo está','⚪ Apagado (sin confirmar)','🟢 Encendido (sin confirmar)','⚪ Apagado (confirmado)','🟢 Encendido (confirmado)'];
 const limpia=s=>s.replace(/[|;]/g,' ').trim();
 async function pulsa(i,n,v){if(ocup)return;ocup=true;document.querySelectorAll('#bs button').forEach(b=>b.disabled=true);di('📡 Mandando la orden a «'+n+'»...');try{const r=await fetch('/accion',{method:'POST',body:new URLSearchParams({a:'boton',i,n,v})});const d=await r.json();if(!r.ok)throw Error(d.error);const que=['','📻 «'+n+'»: código RF enviado (la RF nunca contesta).','📺 «'+n+'»: infrarrojo enviado (nunca contesta).','✅ «'+n+'»: hecho.'][B[i].t]||(d.conf?'✅ «'+n+'»: el enchufe ha confirmado.':'⚠️ «'+n+'»: orden enviada, pero el enchufe no ha contestado.');di(que+(d.aviso?' '+d.aviso+'.':''))}catch(x){di('❌ '+(x.message||'El Watchdog no contesta'))}ocup=false;html='';lee()}
 const texto=l=>l.map(b=>[limpia(b.n),b.t,b.id||0,b.on||0,b.off||0].join('|')).join(';');
 async function manda(l){const r=await fetch('/botones',{method:'POST',body:new URLSearchParams({b:texto(l)})});if(!r.ok)throw Error(await r.text())}
 async function movido(){ocup=true;try{await manda([...$('bs').children].map(e=>B[e.dataset.i]));di('✅ Orden guardado')}catch(x){di('❌ '+x.message)}ocup=false;html='';lee()}
 async function lee(){if(ed||ocup||llevando)return;let d;try{const r=await fetch('/api/botones',{cache:'no-store'});if(!r.ok)throw 0;d=await r.json()}catch(e){di('📴 El Watchdog no contesta. Reintentando...');html='';return}
-if(ed||ocup||llevando)return;const s=JSON.stringify(d.b);if(s==html)return;if(!html&&/^(Carg|📴)/.test($('msg').textContent))di('Enciende y apaga tus aparatos. Arrástralos para cambiarlos de sitio.');html=s;B=d.b;MAX=d.max;$('bs').innerHTML='';
+if(ed||ocup||llevando)return;$('tab').textContent=d.tab>=0&&d.tab<150?'🔄 Hay un tablero encendido: se están pasando el estado de los botones 1 a 18.':'🔄 No se oye ningún tablero. Lo que cambies con los números 1 a 18 se guarda y se le pasa al primero que se encienda.';const s=JSON.stringify(d.b);if(s==html)return;if(!html&&/^(Carg|📴)/.test($('msg').textContent))di('Enciende y apaga tus aparatos. Arrástralos para cambiarlos de sitio.');html=s;B=d.b;MAX=d.max;$('bs').innerHTML='';
 if(!B.length)$('bs').append(E('p','nota','Todavía no hay botones. Pulsa ✏️ Crear y cambiar botones.'));
 B.forEach((b,i)=>{const uno=(b.t==1||b.t==2)&&(!b.on||!b.off||b.on==b.off),c=E('div','ap movible'+(b.e==2||b.e==4?' ok':''));c.dataset.i=i;c.append(E('b','n',b.n),E('div','e',uno?'🔁 Un solo código: cambia cada vez':EST[b.e]),E('small','',['📡 ESP-NOW nº '+b.id,'📻 RF','📺 Infrarrojos','🎛️ Botón '+b.id+' del tablero'][b.t]));const z=E('div','fila');
-if(uno){const p=E('button','btn-blue','🔁 Pulsar');p.onclick=()=>pulsa(i,b.n,1);z.append(p)}else{const e=E('button','btn-green','Encender'),a=E('button','btn-red','Apagar');e.onclick=()=>pulsa(i,b.n,1);a.onclick=()=>pulsa(i,b.n,0);[e,a].forEach(x=>{x.style.flex='1';x.style.padding='14px'});z.append(e,a)}
+if(uno){const p=E('button','btn-blue','🔁 Pulsar');p.onclick=()=>pulsa(i,b.n,1);z.append(p)}else{const on=b.e==2||b.e==4,e=E('button','gordo '+(on?'btn-red':'btn-green'),on?'Apagar':'Encender');e.onclick=()=>pulsa(i,b.n,on?0:1);z.append(e)}
 z.style.marginTop='8px';c.append(z);movible($('bs'),c,()=>!ed&&!ocup,movido);$('bs').append(c)})}
 function modo(v){ed=v;$('edita').hidden=v;['mas','guarda','deja'].forEach(i=>$(i).hidden=!v);html='';if(v){$('bs').innerHTML='';B.forEach(ficha);if(!B.length)ficha()}else lee()}
 function campo(f,t,c,v,x){const l=E('label',c,t),n=E('input');n.type=c=='nom'||c[0]=='h'?'text':'number';n.dataset.c=c;Object.assign(n,x);n.value=v;l.append(n);f.append(l);return l}
@@ -288,7 +290,7 @@ static const char PAG_AYUDA[] PROGMEM = CABECERA_HTML R"html(<title>📖 Ayuda</
 <p style="margin-top:8px"><b>RF 433 MHz</b> no contesta nunca. Si tu enchufe tiene un código para ON y otro para OFF, pon los dos. Con uno solo, si se pierde una orden puede quedarse al revés.</p></div>
 <div class="card"><h2>🎛️ Botones</h2><p>Sirven para encender y apagar cosas a mano. Cada uno lleva un nombre y el <b>nº de botón</b> de su enchufe (o su código RF).</p>
 <p style="margin-top:8px"><b>Si apagas un aparato vigilado con su botón</b>, el Watchdog deja de vigilarlo y no lo vuelve a encender. Al encenderlo, sigue vigilándolo solo. Lo mismo si lo apagas desde un tablero o con la Alexa, siempre que su enchufe confirme las órdenes.</p>
-<p style="margin-top:8px"><b>¿Se ve en el tablero?</b> Sí, si el botón es ESP-NOW y su número coincide con uno del tablero (del 1 al 36 normalmente) y están en el mismo canal.</p></div>
+<p style="margin-top:8px"><b>¿Se ve en el tablero?</b> Sí, con los botones ESP-NOW del 1 al 36 y en el mismo canal. Si no hay ningún tablero encendido, los cambios del 1 al 18 se guardan aquí y se le pasan al primero que se encienda (desde la V_31_14): pone sus luces sin repetir la orden al enchufe.</p></div>
 <div class="card"><h2>📻 Radiofrecuencia sin emisor</h2><p>Si en 🧩 Periféricos no hay emisor marcado, el Watchdog pide a un tablero que mande el código. El tablero necesita un programa que sepa hacerlo; si no, en 📋 Registro sale «su programa aún no sabe hacerlo». El tipo de botón <b>Pulsar un botón de un tablero</b> funciona ya con los tableros desde la V_31_14.</p></div>
 <div class="card"><h2>🏷️ Grupos y 📷 foto</h2><p>En Aparatos, pulsa <b>Añadir título de grupo</b> y arrastra debajo los aparatos de ese grupo. «Ordenar por IP» ordena dentro de cada grupo. La foto se pone abajo del todo en el panel; no va en la copia de seguridad.</p></div>
 <div class="card"><h2>🧪 Pruébalo antes de fiarte</h2><p>En el panel pulsa <b>🔄 Reiniciar</b> en cada aparato con el aparato funcionando. Si el enchufe no corta la corriente, el Watchdog se da cuenta y lo dice en el registro.</p></div>

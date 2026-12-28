@@ -148,9 +148,8 @@ static bool esSuEnchufe(const BotonWeb& b, const Dispositivo& d) {
 }
 
 // Pulsar un botón. Devuelve "" si se ha mandado, o por qué no.
-String pulsarBoton(int n, bool encender, bool* confirma, String& aviso) {
+static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) {
   *confirma = false;
-  const BotonWeb& b = botones[n];
   bool afecta[MAX_DISPOSITIVOS] = {}, alimenta[MAX_DISPOSITIVOS] = {};
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     const Dispositivo& d = dispositivos[i];
@@ -174,14 +173,14 @@ String pulsarBoton(int n, bool encender, bool* confirma, String& aviso) {
     quien = "la radio ESP-NOW no ha podido";
   } else if (b.tipo == BOTON_TABLERO) {
     enviado = pedirATablero("/botonPon?b=" + String(b.id) + "&on=" + (encender ? "1" : "0"), quien);
-    if (enviado == ENVIO_SI) botones[n].estado = encender ? EST_ON : EST_OFF;
+    if (enviado == ENVIO_SI) b.estado = encender ? EST_ON : EST_OFF;
   } else {
     uint32_t cod = encender ? (b.rfon ? b.rfon : b.rfoff) : (b.rfoff ? b.rfoff : b.rfon);
     enviado = b.tipo == BOTON_IR ? enviarIR(cod, quien) : enviarRF(cod, quien);
-    if (enviado == ENVIO_SI) botones[n].estado = b.rfon && b.rfoff && b.rfon != b.rfoff ? (encender ? EST_ON : EST_OFF) : EST_NOSE;
+    if (enviado == ENVIO_SI) b.estado = b.rfon && b.rfoff && b.rfon != b.rfoff ? (encender ? EST_ON : EST_OFF) : EST_NOSE;
   }
   if (enviado != ENVIO_SI) {
-    if (enviado == ENVIO_DUDA) botones[n].estado = EST_NOSE;
+    if (enviado == ENVIO_DUDA) b.estado = EST_NOSE;
     // No ha salido: el aparato sigue como estaba, así que se sigue vigilando
     else for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (afecta[i] && !alimenta[i] && !antes[i]) ponerAdrede(i, false);
     anadirLog(b.nombre, "🎛️ Orden sin hacer: " + quien);
@@ -192,4 +191,15 @@ String pulsarBoton(int n, bool encender, bool* confirma, String& aviso) {
   anadirLog(b.nombre, String("🎛️ ") + (encender ? "Encendido" : "Apagado") + " desde los botones" +
             (b.tipo == BOTON_ESPNOW ? (*confirma ? " (confirmado)" : " (el enchufe no ha confirmado)") : ""));
   return "";
+}
+
+String pulsarBoton(int n, bool encender, bool* confirma, String& aviso) { return pulsar(botones[n], encender, confirma, aviso); }
+
+// Un aparato sin IP (no se puede vigilar): solo se enciende y se apaga
+String pulsarAparato(int i, bool corriente, bool* confirma, String& aviso) {
+  const Dispositivo& d = dispositivos[i];
+  BotonWeb b;
+  b.nombre = d.nombre;
+  b.tipo = BOTON_ESPNOW; b.id = d.numBoton; b.rfon = b.rfoff = 0; b.estado = EST_NOSE;
+  return pulsar(b, corriente == d.estadoESP, confirma, aviso);
 }
