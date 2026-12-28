@@ -31,10 +31,12 @@ String formatUptime(unsigned long ms) {
 // ============================================================
 static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v2'>"; }
 
-static void paginaFija(const char* html) {
+// Las páginas van comprimidas (gzip) y las abre el navegador. Se cambian en paginas/paginas.h
+template <size_t N> static void paginaFija(const uint8_t (&gz)[N]) {
   if (!checkAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
-  server.send_P(200, "text/html; charset=utf-8", html);
+  server.sendHeader("Content-Encoding", "gzip");
+  server.send_P(200, "text/html; charset=utf-8", (const char*)gz, N);
 }
 void handleRaiz()         { paginaFija(PAG_PANEL); }
 void handleDispositivos() { paginaFija(PAG_APARATOS); }
@@ -61,10 +63,13 @@ void handleApiDispositivos() {
   if (!checkAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
   empezarJSON();
-  String j = "[";
+  String j = "{\"grupos\":[";
   j.reserve(1800);
-  uint8_t pos[MAX_DISPOSITIVOS];
-  for (int k = 0; k < MAX_DISPOSITIVOS; k++) pos[ordenVista[k]] = k;
+  uint8_t pos[MAX_ORDEN];
+  for (int k = 0; k < MAX_ORDEN; k++) pos[ordenVista[k]] = k;
+  for (int g = 0; g < MAX_GRUPOS; g++)
+    j += String(g ? "," : "") + "{\"t\":\"" + jsonEscape(tituloGrupo[g]) + "\",\"pos\":" + String(pos[MAX_DISPOSITIVOS + g]) + "}";
+  j += "],\"aps\":[";
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     const Dispositivo& d = dispositivos[i];
     if (i) j += ",";
@@ -75,7 +80,7 @@ void handleApiDispositivos() {
     j += ",\"mFal\":" + String(d.maxFallos) + ",\"tAp\":" + String(d.tApagado) + ",\"tGr\":" + String(d.tGracia) + ",\"pos\":" + String(pos[i]) + "}";
     mandarTrozo(j);
   }
-  j += "]";
+  j += "]}";
   mandarTrozo(j, true);
 }
 
@@ -93,6 +98,7 @@ void handleGuardarDispositivos() {
     // 1. Leer el formulario en una copia (sin tocar todavía el original)
     Dispositivo d = dispositivos[i];
     String ipAntes = d.ip;
+    uint8_t botonAntes = d.numBoton;
     d.nombre = limpiarTexto(server.arg(pre + "nom"));
     d.ip     = limpiarTexto(server.arg(pre + "ip"));
     String macStr = server.arg(pre + "mac");
@@ -117,6 +123,7 @@ void handleGuardarDispositivos() {
     reiniciosSeguidos[i] = 0;
     ultimoResultado[i] = R_SIN_MIRAR;
     if (d.ip != ipAntes) { totalMiradas[i] = totalOK[i] = 0; tiempoUltimoOK[i] = 0; }
+    bool otroEnchufe = d.numBoton != botonAntes;
     bool huecoNuevo = d.ip != ipAntes && (ipAntes.length() == 0 || d.ip.length() == 0);
     if (huecoNuevo) { reiniciosTotales[i] = 0; fechaReinicio[i] = 0; confirmado[i] = 0; pausaMs[i] = 0; }
     xSemaphoreGive(watchdogMutex);
@@ -124,6 +131,7 @@ void handleGuardarDispositivos() {
     // 3. Guardar en NVS (fuera del mutex, tarda un poco)
     if (!guardarDispositivoNVS(i)) { cabe = false; anadirLog(d.nombre, "❌ No se ha podido guardar en la memoria: se perderá al reiniciar"); }
     if (huecoNuevo) guardarContadoresNVS();
+    if (huecoNuevo || otroEnchufe) ponerAdrede(i, false);
     guardados++;
   }
   if (guardados) anadirLog("SISTEMA", "Aparatos cambiados desde la web: " + String(guardados));
@@ -152,7 +160,20 @@ void handleAccion() {
   } else if (a == "porip" || a == "orden") {      // cómo se enseñan los aparatos
     if (a == "porip") ordenPorIP = server.arg("v") == "1";
     else if (!ponerOrden(server.arg("v"))) { server.send(400, "text/plain", "Orden no valido"); return; }
+    else if (server.hasArg("t")) ponerTitulos(server.arg("t"));
     if (!guardarOrdenNVS()) { server.send(500, "text/plain", "No se ha podido guardar"); return; }
+  } else if (a == "boton") {
+    // Se comprueba también el nombre, por si los botones se han cambiado desde otro sitio
+    if (!server.hasArg("i") || i < 0 || i >= numBotones || server.arg("n") != botones[i].nombre) {
+      server.send(409, "application/json", "{\"error\":\"Los botones han cambiado: recarga la página\"}"); return;
+    }
+    bool conf;
+    String aviso, error = pulsarBoton(i, server.arg("v") == "1", &conf, aviso);
+    if (error.length()) { server.send(409, "application/json", "{\"error\":\"" + jsonEscape(error) + "\"}"); return; }
+    server.send(200, "application/json", "{\"ok\":true,\"conf\":" + String(conf ? "true" : "false") + ",\"aviso\":\"" + jsonEscape(aviso) + "\"}");
+    return;
+  } else if (a == "quitarfoto") {
+    if (!fotoGuardar(nullptr, 0)) { server.send(500, "text/plain", "No se ha podido quitar"); return; }
   } else { server.send(400, "text/plain", "Orden desconocida"); return; }
   server.send(200, "application/json", "{\"ok\":true}");
 }
@@ -401,14 +422,25 @@ void handleEstado() {
   String j = "{\"uptime\":\"" + formatUptime(millis()) + "\",\"ver\":\"" VERSION_WD "\",\"ip\":\"" + WiFi.localIP().toString() + "\"";
   j.reserve(1800);
   j += ",\"ssid\":\"" + jsonEscape(WiFi.SSID()) + "\",\"rssi\":" + String(WiFi.RSSI()) + ",\"canal\":" + String(WiFi.channel());
+  uint32_t huella;
+  uint32_t tamFoto = fotoInfo(&huella);
+  j += ",\"foto\":" + String(tamFoto ? huella : 0);
   j += ",\"porip\":" + String(ordenPorIP ? "true" : "false") + ",\"red\":" + String(estadoRed) + ",\"clave1234\":" + String(cfgWebPass == "1234" ? "true" : "false");
   j += ",\"pausa\":" + String(restanS(pausaTodoDesde, pausaTodoMs)) + ",\"arranque\":" + String(restanS(0, ESPERA_ARRANQUE_MS)) + ",\"aps\":[";
   bool primero = true;
-  for (int k = 0; k < MAX_DISPOSITIVOS; k++) {
+  for (int k = 0; k < MAX_ORDEN; k++) {
     int i = ordenVista[k];                       // en el orden que ha colocado el usuario
+    if (i >= MAX_DISPOSITIVOS) {                 // título de un grupo
+      const String& t = tituloGrupo[i - MAX_DISPOSITIVOS];
+      if (t.length() == 0) continue;
+      if (!primero) j += ",";
+      primero = false;
+      j += "{\"i\":" + String(i) + ",\"g\":\"" + jsonEscape(t) + "\"}";
+      continue;
+    }
     const Dispositivo& d = dispositivos[i];
     if (d.nombre.length() == 0 && d.ip.length() == 0) continue;
-    const char* est = esperandoReencender[i] ? "apagado" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
+    const char* est = esperandoReencender[i] ? "apagado" : apagadoAdrede[i] ? "adrede" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
                     : enPausa(i) ? "pausa" : ultimoResultado[i] == R_VIVO ? "ok" : ultimoResultado[i] == R_A_MEDIAS ? "medias"
                     : ultimoResultado[i] == R_MUERTO ? "caido" : "esperando";
     String fecha;
@@ -425,6 +457,85 @@ void handleEstado() {
   }
   j += "]}";
   mandarTrozo(j, true);
+}
+
+// ============================================================
+// 🎛️ BOTONES
+// ============================================================
+void handleApiBotones() {
+  if (!checkAuth()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  empezarJSON();
+  String j = "{\"max\":" + String(MAX_BOTONES) + ",\"b\":[";
+  for (int i = 0; i < numBotones; i++) {
+    const BotonWeb& b = botones[i];
+    j += String(i ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(b.id);
+    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(b.tipo == BOTON_RF ? b.estado : estadoID[b.id]) + "}";
+    mandarTrozo(j);
+  }
+  j += "]}";
+  mandarTrozo(j, true);
+}
+
+void handleGuardarBotones() {
+  if (!checkAuth()) return;
+  if (!server.hasArg("b")) { server.send(400, "text/plain; charset=utf-8", "Faltan los datos"); return; }
+  String error = ponerBotones(server.arg("b"));
+  if (error.length()) { server.send(400, "text/plain; charset=utf-8", error); return; }
+  if (!guardarBotonesNVS()) { server.send(500, "text/plain; charset=utf-8", "No caben en la memoria: se perderán al reiniciar"); return; }
+  server.send(200, "text/plain", "ok");
+}
+
+// ============================================================
+// 📷 FOTO DEL PANEL
+// ============================================================
+void handleFoto() {
+  if (!checkAuth()) return;
+  uint32_t huella, tam = fotoInfo(&huella);
+  if (tam == 0) { server.send(404, "text/plain", "Sin foto"); return; }
+  server.sendHeader("Cache-Control", "private, max-age=31536000");   // la dirección cambia con cada foto
+  server.setContentLength(tam);
+  server.send(200, "image/jpeg", "");
+  uint8_t b[1024];
+  for (uint32_t i = 0; i < tam; i += sizeof(b)) {
+    uint32_t n = min((uint32_t)sizeof(b), tam - i);
+    if (!fotoLeer(i, b, n)) return;
+    server.sendContent((const char*)b, (size_t)n);
+  }
+}
+
+static uint8_t* fotoBuf = nullptr;
+static uint32_t fotoTam = 0;
+static String   fotoError;
+
+static void soltarFoto() { free(fotoBuf); fotoBuf = nullptr; fotoTam = 0; }
+
+void handleFotoSubida() {
+  HTTPUpload& up = server.upload();
+  esp_task_wdt_reset();
+  if (up.status == UPLOAD_FILE_START) {
+    soltarFoto();
+    fotoError = "";
+    if (!server.authenticate("admin", cfgWebPass.c_str())) { fotoError = "Contraseña incorrecta"; return; }
+    fotoBuf = (uint8_t*)malloc(FOTO_MAX);
+    if (!fotoBuf) fotoError = "No hay memoria libre ahora mismo. Prueba otra vez";
+  } else if (up.status == UPLOAD_FILE_WRITE && fotoBuf) {
+    if (fotoTam + up.currentSize > FOTO_MAX) { soltarFoto(); fotoError = "La foto pesa demasiado"; return; }
+    memcpy(fotoBuf + fotoTam, up.buf, up.currentSize);
+    fotoTam += up.currentSize;
+  } else if (up.status == UPLOAD_FILE_ABORTED) soltarFoto();
+}
+
+void handleFotoFin() {
+  if (!checkAuth()) { soltarFoto(); return; }
+  if (fotoError.length() == 0) {
+    if (!fotoBuf || fotoTam < 100 || fotoBuf[0] != 0xFF || fotoBuf[1] != 0xD8) fotoError = "Ese fichero no es una foto JPG";
+    else if (!fotoGuardar(fotoBuf, fotoTam)) fotoError = "No se ha podido guardar la foto";
+  }
+  soltarFoto();
+  if (fotoError.length()) server.send(400, "text/plain; charset=utf-8", fotoError);
+  else server.send(200, "text/plain", "ok");
+  fotoError = "";
 }
 
 // ============================================================
@@ -541,6 +652,8 @@ void handleExportNVS() {
   json += "    \"dns\": \""      + jsonEscape(cfgDNS)     + "\",\n";
   json += "    \"porip\": "      + String(ordenPorIP ? "true" : "false") + ",\n";
   json += "    \"orden\": \""    + ordenTexto() + "\",\n";
+  json += "    \"titulos\": \""  + jsonEscape(titulosTexto()) + "\",\n";
+  json += "    \"botones\": \""  + jsonEscape(botonesTexto()) + "\",\n";
   json += "    \"tgactivo\": "   + String(cfgTgActivo ? "true" : "false") + ",\n";
   json += "    \"tgtoken\": \""  + jsonEscape(cfgTgToken) + "\",\n";
   json += "    \"tgchat\": \""   + jsonEscape(cfgTgChat) + "\",\n";
@@ -696,7 +809,9 @@ static bool aplicarImportJSON(const String& json) {
   bool tg;
   if (jsonBool(cfg, "tgactivo", tg)) cfgTgActivo = tg;
   if (jsonBool(cfg, "porip", tg)) ordenPorIP = tg;
+  if (jsonStr(cfg, "titulos", v)) ponerTitulos(v);
   if (jsonStr(cfg, "orden", v) && ponerOrden(v)) guardarOrdenNVS();
+  if (jsonStr(cfg, "botones", v) && ponerBotones(v).length() == 0) guardarBotonesNVS();
   if (jsonStr(cfg, "tgtoken", v)) cfgTgToken = limpiarTexto(v);
   if (jsonStr(cfg, "tgchat", v))  cfgTgChat  = limpiarTexto(v);
   if (jsonLong(cfg, "intervalo", n)) cfgIntervalo = constrain((int)n, 5, 300);
@@ -1259,9 +1374,15 @@ void iniciarServidorWeb() {
   server.on("/probarTelegram",      HTTP_POST, handleProbarTelegram);
   server.on("/update",              HTTP_GET,  handleUpdate);
   server.on("/update",              HTTP_POST, handleUpdateFin, handleUpdateSubida);
+  server.on("/botones",             HTTP_GET,  []() { paginaFija(PAG_BOTONES); });
+  server.on("/botones",             HTTP_POST, handleGuardarBotones);
+  server.on("/api/botones",         HTTP_GET,  handleApiBotones);
+  server.on("/foto",                HTTP_GET,  handleFoto);
+  server.on("/foto",                HTTP_POST, handleFotoFin, handleFotoSubida);
   server.on("/estilo.css",          HTTP_GET,  []() {
     server.sendHeader("Cache-Control", "max-age=604800");
-    server.send_P(200, "text/css; charset=utf-8", CSS_FICHERO);
+    server.sendHeader("Content-Encoding", "gzip");
+    server.send_P(200, "text/css; charset=utf-8", (const char*)CSS_FICHERO, sizeof(CSS_FICHERO));
   });
   server.onNotFound([](){
     server.send(404, "text/plain", "No encontrado");

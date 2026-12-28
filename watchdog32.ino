@@ -33,7 +33,8 @@ unsigned long  pausaDesde[MAX_DISPOSITIVOS], pausaMs[MAX_DISPOSITIVOS];
 unsigned long  pausaTodoDesde = 0, pausaTodoMs = 0;
 uint16_t       reiniciosTotales[MAX_DISPOSITIVOS];
 uint32_t       fechaReinicio[MAX_DISPOSITIVOS];
-uint8_t        ordenVista[MAX_DISPOSITIVOS];
+uint8_t        ordenVista[MAX_ORDEN];
+String         tituloGrupo[MAX_GRUPOS];
 bool           ordenPorIP = false;
 volatile uint8_t estadoRed = RED_BIEN;
 volatile bool  otaEnCurso = false, escaneando = false;
@@ -75,8 +76,22 @@ TaskHandle_t TareaPing = NULL;
 static volatile uint8_t  ackId = 0, ackEstado = 0;
 static volatile bool     ackLlego = false;
 
+static void apuntarEstado(uint8_t id, bool on, bool conf) {
+  uint8_t antes = estadoID[id];
+  if (conf) estadoID[id] = on ? EST_ON_CONF : EST_OFF_CONF;
+  else if (antes == EST_NOSE || (antes == EST_ON || antes == EST_ON_CONF) != on) estadoID[id] = on ? EST_ON : EST_OFF;
+}
+
 void OnDataRecv(const esp_now_recv_info_t* info, const uint8_t* datos, int len) {
-  if (len != (int)sizeof(struct_ack) || datos[0] != 0xAC || datos[1] == 0 || datos[3] != 0) return;
+  if (len != (int)sizeof(struct_ack)) return;
+  if (datos[0] != 0xAC || datos[1] == 0 || datos[3] != 0) {
+    // Una orden de un tablero, la Alexa...: sirve para saber cómo han quedado los enchufes
+    int32_t v;
+    memcpy(&v, datos, sizeof(v));
+    if (v >= 1 && v <= 510) apuntarEstado((v + 1) / 2, v % 2, false);
+    return;
+  }
+  apuntarEstado(datos[1], datos[2], true);
   if (datos[1] == ackId && datos[2] == ackEstado) ackLlego = true;
 }
 
@@ -101,7 +116,7 @@ void inicializarDispositivosPorDefecto() {
     dispositivos[i].tipo       = TIPO_WEB;
     dispositivos[i].puerto     = 80;
     ultimoResultado[i]         = R_SIN_MIRAR;
-    ordenVista[i]              = i;
+    if (i == 0) for (int k = 0; k < MAX_ORDEN; k++) ordenVista[k] = k;
 
     // Estado RAM
     fallosActuales[i]       = 0;
@@ -171,6 +186,7 @@ bool enviarESPNOWseguro(int controlValue, bool* confirma) {
     for (int t = 0; t < 70 && !ackLlego; t++) delay(10);
   }
   *confirma = ackLlego;
+  if (!ackLlego && enviado) estadoID[ackId] = ackEstado ? EST_ON : EST_OFF;
   ackId = 0;
   xSemaphoreGive(ordenMutex);
   return enviado;
@@ -270,6 +286,7 @@ static void atenderPeticiones() {
     if (!pedirReinicio[i]) continue;
     pedirReinicio[i] = false;
     if (esperandoReencender[i]) continue;
+    ponerAdrede(i, false);
     xSemaphoreTake(watchdogMutex, portMAX_DELAY);
     Dispositivo d = dispositivos[i];
     enGracia[i] = false;
@@ -398,6 +415,7 @@ void setup() {
   // Registro guardado, contadores y aparatos que se quedaron apagados
   iniciarRegistro();
   cargarPendientesNVS();
+  cargarBotonesNVS();
 
   // 7. Conectar WiFi — multi-red
   conectarWiFiMultiRed();

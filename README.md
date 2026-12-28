@@ -19,6 +19,7 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+- **v2.3**: títulos de grupo, pestaña 🎛️ Botones (30 botones ESP-NOW o RF para encender y apagar a mano; lo que apagas tú no se vuelve a encender solo), aparatos que se arrastran también en el panel y foto en el panel. Las páginas van comprimidas: se cambian en `paginas/paginas.h` y luego se ejecuta `python paginas/comprimir.py`.
 **v2.2:** casilla **Ordenar por IP** en el panel. En 📡 Aparatos se colocan a mano (arrastrando ☰ o con ▲ ▼) o todos por IP con un botón.
 
 ## Cómo funciona

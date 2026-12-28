@@ -198,8 +198,8 @@ void guardarContadoresNVS() {
 // ============================================================
 // Acepta solo números de hueco válidos y sin repetir; los que falten van al final
 bool ponerOrden(const String& lista) {
-  bool visto[MAX_DISPOSITIVOS] = {};
-  uint8_t nuevo[MAX_DISPOSITIVOS];
+  bool visto[MAX_ORDEN] = {};
+  uint8_t nuevo[MAX_ORDEN];
   int n = 0, ini = 0;
   while (ini < (int)lista.length()) {
     int fin = lista.indexOf(',', ini);
@@ -207,19 +207,40 @@ bool ponerOrden(const String& lista) {
     String t = lista.substring(ini, fin);
     ini = fin + 1;
     int v = t.toInt();
-    if (t.length() == 0 || !isdigit((unsigned char)t[0]) || v >= MAX_DISPOSITIVOS || visto[v]) return false;
+    if (t.length() == 0 || !isdigit((unsigned char)t[0]) || v >= MAX_ORDEN || visto[v]) return false;
     visto[v] = true;
     nuevo[n++] = v;
   }
   if (n == 0) return false;
-  for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (!visto[i]) nuevo[n++] = i;
+  for (int i = 0; i < MAX_ORDEN; i++) if (!visto[i]) nuevo[n++] = i;
   memcpy(ordenVista, nuevo, sizeof(ordenVista));
   return true;
 }
 
 String ordenTexto() {
   String t;
-  for (int i = 0; i < MAX_DISPOSITIVOS; i++) t += (i ? "," : "") + String(ordenVista[i]);
+  for (int i = 0; i < MAX_ORDEN; i++) t += (i ? "," : "") + String(ordenVista[i]);
+  return t;
+}
+
+// Títulos de los grupos: "Cámaras|Tableros||..." (el hueco vacío no se usa)
+void ponerTitulos(const String& lista) {
+  int g = 0, ini = 0;
+  for (; g < MAX_GRUPOS && ini <= (int)lista.length(); g++) {
+    int fin = lista.indexOf('|', ini);
+    if (fin < 0) fin = lista.length();
+    tituloGrupo[g] = limpiarTexto(lista.substring(ini, fin));
+    if (tituloGrupo[g].length() > 72) tituloGrupo[g] = "Grupo";
+    ini = fin + 1;
+  }
+  for (; g < MAX_GRUPOS; g++) tituloGrupo[g] = "";
+}
+
+String titulosTexto() {
+  int ult = -1;
+  for (int g = 0; g < MAX_GRUPOS; g++) if (tituloGrupo[g].length()) ult = g;
+  String t;
+  for (int g = 0; g <= ult; g++) t += (g ? "|" : "") + tituloGrupo[g];
   return t;
 }
 
@@ -228,6 +249,9 @@ bool guardarOrdenNVS() {
   if (!p.begin("wdestado", false)) return false;
   bool ok = p.putBytes("orden", ordenVista, sizeof(ordenVista)) > 0;
   ok &= p.putBool("porip", ordenPorIP) > 0;
+  String t = titulosTexto();
+  if (t.length()) ok &= p.putString("titulos", t) > 0;
+  else if (p.isKey("titulos")) p.remove("titulos");
   p.end();
   return ok;
 }
@@ -239,8 +263,9 @@ void cargarPendientesNVS() {
   if (p.isKey("pend64")) { p.getBytes("pend64", &m, sizeof(m)); p.getBytes("pendrf64", &r, sizeof(r)); }
   else { m = p.getUInt("pend", 0); r = p.getUInt("pendrf", 0); }   // guardado por la v2.0 (16 aparatos)
   ordenPorIP = p.getBool("porip", false);
+  if (p.isKey("titulos")) ponerTitulos(p.getString("titulos", ""));
   if (p.isKey("orden")) {
-    uint8_t o[MAX_DISPOSITIVOS];
+    uint8_t o[MAX_ORDEN];
     size_t c = p.getBytesLength("orden");
     if (c > 0 && c <= sizeof(o)) {
       p.getBytes("orden", o, c);

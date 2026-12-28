@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v2.2"
+#define VERSION_WD      "v2.3"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -21,6 +21,8 @@
 // ============================================================
 #define RF_TX_PIN       4       // GPIO4 — FS1000A transmisor RF 433MHz
 #define LED_PIN         2       // GPIO2 — LED interno ESP32
+#define MAX_GRUPOS      12      // Títulos para separar los aparatos en grupos
+#define MAX_BOTONES     30      // Botones de la página 🎛️ Botones
 #define MAX_DISPOSITIVOS 50     // Máximo de dispositivos vigilados
 #define MAX_LOG         60      // Entradas del registro en pantalla (en la flash se guardan muchas más)
 
@@ -199,7 +201,9 @@ extern unsigned long   pausaDesde[MAX_DISPOSITIVOS], pausaMs[MAX_DISPOSITIVOS]; 
 extern unsigned long   pausaTodoDesde, pausaTodoMs;                               // pausa de todos
 extern uint16_t        reiniciosTotales[MAX_DISPOSITIVOS];  // de siempre (se guarda en la flash)
 extern uint32_t        fechaReinicio[MAX_DISPOSITIVOS];     // fecha del último (0 = ninguno)
-extern uint8_t         ordenVista[MAX_DISPOSITIVOS];        // en qué orden se enseñan (solo es la vista: cada aparato sigue en su hueco)
+#define MAX_ORDEN (MAX_DISPOSITIVOS + MAX_GRUPOS)            // en el orden, los títulos son los números 50, 51...
+extern String          tituloGrupo[MAX_GRUPOS];             // vacío = no se usa
+extern uint8_t         ordenVista[MAX_ORDEN];        // en qué orden se enseñan (solo es la vista: cada aparato sigue en su hueco)
 extern bool            ordenPorIP;                          // casilla «Ordenar por IP» del panel
 extern volatile uint8_t estadoRed;                          // EstadoRed
 extern volatile unsigned long ultimoSinRed;                  // última vez sin WiFi o sin router
@@ -267,6 +271,11 @@ void handleLogTxt();          // GET  /log.txt           — registro completo
 void handleUpdate();          // GET  /update            — grabar programa desde el navegador
 void handleUpdateSubida();    // POST /update            — recibe el .bin (por trozos)
 void handleUpdateFin();
+void handleFoto();            // GET /foto, POST /foto y botones
+void handleFotoSubida();
+void handleFotoFin();
+void handleApiBotones();
+void handleGuardarBotones();
 void handleProbarTelegram();  // POST /probarTelegram
 
 // Ayuda
@@ -299,7 +308,30 @@ void cargarPendientesNVS();
 void guardarContadoresNVS();
 bool ponerOrden(const String& lista);    // "3,0,1,2..." → ordenVista
 String ordenTexto();
+void ponerTitulos(const String& lista);  // "Cámaras|Tableros..."
+String titulosTexto();
 bool guardarOrdenNVS();
+
+// 🎛️ Botones (WatchdogBotones.cpp)
+enum { BOTON_ESPNOW = 0, BOTON_RF = 1 };
+enum { EST_NOSE = 0, EST_OFF = 1, EST_ON = 2, EST_OFF_CONF = 3, EST_ON_CONF = 4 };
+struct BotonWeb {
+  String   nombre;
+  uint8_t  tipo, id;          // id = número del enchufe ESP-NOW
+  uint32_t rfon, rfoff;       // códigos RF (con uno solo, la orden «cambia»)
+  uint8_t  estado;            // solo RF: lo último que se mandó
+};
+extern BotonWeb botones[MAX_BOTONES];
+extern int      numBotones;
+extern volatile uint8_t estadoID[256];
+extern bool          apagadoAdrede[MAX_DISPOSITIVOS];
+extern unsigned long adredeDesde[MAX_DISPOSITIVOS];
+void   ponerAdrede(int i, bool apagado);
+String botonesTexto();
+String ponerBotones(const String& texto);
+bool   guardarBotonesNVS();
+void   cargarBotonesNVS();
+String pulsarBoton(int n, bool encender, bool* confirma, String& aviso);
 void actuarSobreDispositivo(int idx, const String& motivo);
 void anadirLog(const String& dispositivo, const String& evento);
 String macToString(const uint8_t* mac);

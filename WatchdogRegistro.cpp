@@ -33,7 +33,7 @@ bool registroIniciar() {
   part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
   if (!part) return false;
   uint32_t sectores = part->size / SECTOR;
-  if (sectores > 48) sectores = 48;
+  if (sectores > SECTORES_REGISTRO) sectores = SECTORES_REGISTRO;
   if (sectores < 2) { part = nullptr; return false; }
   huecos = sectores * POR_SECTOR;
   siguiente = 0; orden = 0;

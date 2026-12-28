@@ -238,6 +238,7 @@ void actuarSobreDispositivo(int idx, const String& motivo) {
   // Primero se apunta que queda apagado (también en la flash) y luego se corta:
   // pase lo que pase después, siempre se le devolverá la corriente.
   xSemaphoreTake(watchdogMutex, portMAX_DELAY);
+  if (apagadoAdrede[idx]) { xSemaphoreGive(watchdogMutex); return; }   // lo acabas de apagar tú con un botón
   esperandoReencender[idx] = true;
   tiempoApagado[idx]       = millis();
   tApagadoReal[idx]        = seg;
@@ -289,11 +290,20 @@ void ejecutarCicloPing() {
     bool cronico  = reiniciosSeguidos[i] >= MAX_REINICIOS_SEGUIDOS; // lleva mucho caído: no cuenta para juzgar la red
     xSemaphoreGive(watchdogMutex);
     if (!d.activo || d.ip.length() == 0 || saltar) continue;
+    if (apagadoAdrede[i]) {
+      // Apagado por ti con un botón: solo se mira si alguien lo ha vuelto a encender
+      if (millis() - adredeDesde[i] > 30000UL && pingICMP(d.ip, 1)) {
+        ponerAdrede(i, false);
+        anadirLog(d.nombre, "👀 Vuelve a estar encendido: se vigila otra vez");
+      }
+      continue;
+    }
 
     uint16_t ms = 0;
     res[i] = comprobar(d, &ms);
     if (WiFi.status() != WL_CONNECTED) { ultimoSinRed = millis(); return; }  // se ha ido MI WiFi: nada de esto vale
     if (res[i] == R_SIN_MIRAR) continue;
+    if (apagadoAdrede[i]) { res[i] = R_SIN_MIRAR; continue; }   // apagado con un botón mientras se comprobaba
     bool vivo = res[i] == R_VIVO;
     if (!vivo) muertos++;
     if (!cronico && d.ip != router) { comprobados++; if (res[i] != R_MUERTO) vivos++; }
@@ -370,7 +380,7 @@ void ejecutarCicloPing() {
     Dispositivo d = dispositivos[i];
     bool esRouter = d.ip == router;
     // Con el router caído, los fallos de los demás no dicen nada: no se cuentan
-    bool cuenta = !arrancando && !enPausa(i) && (red != RED_SIN_ROUTER || esRouter);
+    bool cuenta = !arrancando && !apagadoAdrede[i] && !enPausa(i) && (red != RED_SIN_ROUTER || esRouter);
     if (fallosActuales[i] == 0) mudas[i] = 0;   // empieza una racha nueva
     if (cuenta && fallosActuales[i] < 255) fallosActuales[i]++;
     if (res[i] == R_A_MEDIAS) mudas[i] = 0;
