@@ -99,10 +99,13 @@ void handleGuardarDispositivos() {
     reiniciosSeguidos[i] = 0;
     ultimoResultado[i] = R_SIN_MIRAR;
     if (d.ip != ipAntes) { totalMiradas[i] = totalOK[i] = 0; tiempoUltimoOK[i] = 0; }
+    bool huecoNuevo = d.ip != ipAntes && (ipAntes.length() == 0 || d.ip.length() == 0);
+    if (huecoNuevo) { reiniciosTotales[i] = 0; fechaReinicio[i] = 0; confirmado[i] = 0; pausaMs[i] = 0; }
     xSemaphoreGive(watchdogMutex);
 
     // 3. Guardar en NVS (fuera del mutex, tarda un poco)
     guardarDispositivoNVS(i);
+    if (huecoNuevo) guardarContadoresNVS();
     guardados++;
   }
   if (guardados) anadirLog("SISTEMA", "Aparatos cambiados desde la web: " + String(guardados));

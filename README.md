@@ -15,6 +15,8 @@ Vigilante de red autónomo. Su misión es comprobar que tus dispositivos (cámar
 
 La configuración de la versión anterior se conserva, y las copias `.json` antiguas se pueden importar.
 
+**v2.0.1:** botones ➕ Añadir aparato (en el panel y en 📡 Aparatos) y 🗑️ Quitar. Caben 16.
+
 ## Cómo funciona
 
 1. Cada 30 s (configurable) comprueba cada aparato: página `http://IP:puerto/status`, ping o puerto. Si falla, espera 1,5 s y repite.

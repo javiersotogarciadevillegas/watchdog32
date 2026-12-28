@@ -49,6 +49,7 @@ static const char PAG_PANEL[] PROGMEM = CABECERA_HTML R"html(<title>🐕 Watchdo
 <button onclick="pausa(-1,15)">⏸️ Pausar 15 min</button><button onclick="pausa(-1,60)">⏸️ Pausar 1 h</button><button class="btn-green" onclick="pausa(-1,0)">▶️ Reanudar</button>
 <small style="flex-basis:100%">Pausa la vigilancia antes de grabar el programa de una cámara o de desenchufar algo, para que no se le corte la corriente a medias.</small></div>
 <div class="rejilla" id="aps"></div>
+<p style="text-align:center;margin-top:14px"><a class="btn btn-green" style="text-decoration:none;display:inline-block" href="/dispositivos#nuevo">➕ Añadir aparato</a></p>
 <details style="margin-top:14px"><summary>🧪 Mandar una orden suelta (para pruebas)</summary>
 <div class="form2"><form action="/testESP" method="POST"><label>Código ESP-NOW (botón × 2 − 1 = ON, botón × 2 = OFF)<input type="number" name="codigo" min="1" max="510" required placeholder="9 = botón 5 ON"></label><br><button class="btn-blue">📡 Enviar ESP-NOW</button></form>
 <form action="/testRF" method="POST"><label>Código RF 433 MHz<input type="number" name="codigoRF" min="1" max="16777215" required placeholder="12345678"></label><br><button class="btn-orange">📻 Enviar RF</button></form></div></details>
@@ -66,7 +67,7 @@ if(d.red==1)av.push('🌐 El router no contesta: no se reinicia nada hasta que v
 if(d.arranque>0)av.push('🛡️ Recién encendido: no se reinicia nada hasta dentro de '+d.arranque+' s.');av.forEach(t=>$('avisos').append(E('div','aviso',t)));
 $('pausaTxt').textContent=d.pausa>0?'⏸️ Todo en pausa: quedan '+Math.ceil(d.pausa/60)+' min':'🟢 Vigilando';
 const s=JSON.stringify(d.aps);if(s==html)return;html=s;$('aps').innerHTML='';
-if(!d.aps.length)$('aps').append(E('p','nota','Todavía no hay aparatos. Añádelos en 📡 Aparatos.'));
+if(!d.aps.length)$('aps').append(E('p','nota','Todavía no hay aparatos. Pulsa ➕ Añadir aparato.'));
 d.aps.forEach(a=>{const n=NOTA[a.est]||['?',''],c=E('div','ap '+n[1]);c.append(E('b','n',a.nombre||a.ip||'Aparato '+(a.i+1)));
 c.append(E('div','e',n[0]+(a.fallos?' ('+a.fallos+' de '+a.lim+' fallos)':'')));const l=E('dl');const f=(k,v)=>{l.append(E('dt','',k),E('dd','',v))};
 f('IP',a.ip||'—');if(a.ms)f('Tarda',a.ms+' ms');if(a.disp>=0)f('Contesta',a.disp+' % de las veces');f('Última vez bien',a.uok);f('Reinicios',a.tot+(a.fecha?' (último: '+a.fecha+')':''));
@@ -80,6 +81,7 @@ ver();setInterval(ver,3000);
 static const char PAG_APARATOS[] PROGMEM = CABECERA_HTML R"html(<title>📡 Aparatos</title></head><body>
 <h1>📡 Aparatos vigilados</h1>)html" MENU_HTML R"html(
 <div id="msg" class="sub" role="status">Cargando...</div><div id="lista"></div>
+<p style="text-align:center;margin:4px 0 10px"><button class="btn-blue" id="nuevo">➕ Añadir aparato</button> <small id="libres"></small></p>
 <div class="fila" style="justify-content:center;position:sticky;bottom:0;background:#0f172a;padding:12px"><button class="btn-green" id="guardar">💾 Guardar cambios</button></div>
 <script>
 const $=i=>document.getElementById(i);let D=[];
@@ -92,7 +94,12 @@ const act=document.createElement('label');act.className='chk';act.innerHTML='<in
 const g=document.createElement('div');g.className='form2';C.forEach(c=>{const l=document.createElement('label');if(c[2]=='chk'){l.className='chk';l.innerHTML='<input type="checkbox" data-c="'+c[0]+'"><span></span>';l.lastChild.textContent=c[1];l.firstChild.checked=d[c[0]]}
 else if(c[2]=='sel'){l.textContent=c[1];const x=document.createElement('select');x.dataset.c=c[0];c[3].forEach(o=>x.add(new Option(o[1],o[0])));x.value=d[c[0]];l.append(x)}
 else{l.textContent=c[1];l.insertAdjacentHTML('beforeend','<input type="'+c[2]+'" data-c="'+c[0]+'" '+c[3]+'>');l.lastChild.value=d[c[0]]}g.append(l)});t.append(g);
-const av=document.createElement('p');av.className='malo';t.append(av);t.addEventListener('input',()=>rev(i));$('lista').append(t);rev(i)})}
+const av=document.createElement('p');av.className='malo';t.append(av);const q=document.createElement('button');q.className='btn-red';q.style.marginTop='10px';q.textContent='🗑️ Quitar este aparato';q.onclick=()=>quitar(i);t.append(q);t.hidden=vacio(d);t.addEventListener('input',()=>rev(i));$('lista').append(t);rev(i)});libres()}
+const vacio=d=>!d.nom&&!d.ip;
+function libres(){const n=D.filter((_,i)=>$('a'+i).hidden).length;$('nuevo').disabled=!n;$('libres').textContent=n?'Quedan '+n+' de '+D.length:'No queda sitio: ya tienes '+D.length+'. Quita alguno para añadir otro.'}
+function nuevo(){const i=D.findIndex((_,i)=>$('a'+i).hidden);if(i<0)return;const t=$('a'+i);t.hidden=false;t.open=true;t.querySelector('[data-c=act]').checked=true;rev(i);libres();$('msg').textContent='Rellena los datos del aparato nuevo y pulsa 💾 Guardar cambios.';t.scrollIntoView();t.querySelector('[data-c=nom]').focus({preventScroll:true})}
+$('nuevo').onclick=nuevo;
+function quitar(i){if(!confirm('¿Quitar «'+(val(i,'nom')||val(i,'ip')||'este aparato')+'» de la lista?'))return;const t=$('a'+i);Object.entries({nom:'',ip:'',tipo:0,pto:80,bot:1,est:1,rf:0,rfon:0,mFal:3,tAp:5,tGr:60,mac:'00:00:00:00:00:00'}).forEach(([c,v])=>t.querySelector('[data-c='+c+']').value=v);['act','uESP','uRF'].forEach(c=>t.querySelector('[data-c='+c+']').checked=false);rev(i);t.hidden=true;libres();$('msg').textContent='Quitado. Pulsa 💾 Guardar cambios para confirmarlo.'}
 const val=(i,c)=>{const e=$('a'+i).querySelector('[data-c='+c+']');return e.type=='checkbox'?e.checked:e.value.trim()};
 const IPOK=s=>/^(\d{1,3})(\.\d{1,3}){3}$/.test(s)?s.split('.').every(n=>n<256):/^[a-z0-9-]*[a-z][a-z0-9.-]*$/i.test(s);
 function cambiado(i){return ['act',...C.map(c=>c[0])].some(c=>String(val(i,c))!=String(D[i][c]))}
@@ -102,7 +109,7 @@ if(ip)D.forEach((_,j)=>{if(j!=i&&$('a'+j)&&val(j,'ip')==ip)a.push('El aparato '+
 if(val(i,'uRF')&&+val(i,'rf')&&!+val(i,'rfon'))a.push('Con un solo código RF no se sabe si queda encendido o apagado. Si tu enchufe tiene dos (ON y OFF), pon los dos.');
 t.querySelector('p.malo').textContent=a.length?'⚠️ '+a.join(' '):''}
 async function cargar(){D=await(await fetch('/api/dispositivos',{cache:'no-store'})).json();pinta()}
-cargar().then(()=>$('msg').textContent='Toca un aparato para abrirlo. Los cambiados llevan ✏️ hasta que guardes.').catch(()=>$('msg').textContent='❌ No se pudo leer la lista');
+cargar().then(()=>$('msg').textContent='Toca un aparato para abrirlo. Los cambiados llevan ✏️ hasta que guardes.').then(()=>{if(location.hash=='#nuevo'){history.replaceState(0,'','/dispositivos');nuevo()}}).catch(()=>$('msg').textContent='❌ No se pudo leer la lista');
 $('guardar').onclick=async()=>{const p=new URLSearchParams();let n=0;D.forEach((_,i)=>{if(!cambiado(i))return;n++;['act',...C.map(c=>c[0])].forEach(c=>{const v=val(i,c);if(v!==false)p.set('d'+i+'_'+c,v===true?1:v)})});
 if(!n){$('msg').textContent='No hay cambios que guardar.';return}$('guardar').disabled=true;try{const r=await fetch('/guardarDispositivos',{method:'POST',body:p});if(!r.ok)throw 0;await cargar();$('msg').textContent='✅ Guardado ('+n+')';}catch(e){$('msg').textContent='❌ No se pudo guardar'}$('guardar').disabled=false};
 window.onbeforeunload=e=>{if(D.some((_,i)=>$('a'+i)&&cambiado(i)))e.preventDefault()};
