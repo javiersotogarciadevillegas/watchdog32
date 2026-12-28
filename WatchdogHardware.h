@@ -22,6 +22,10 @@ void hwIREscuchar(bool si);
 int  hwIRRecibido(uint16_t* us, int max);     // tiempos entre flancos, 0 = nada nuevo
 int  hwTempTiempos(uint16_t* us, int max, bool dht11);
 
+// Pregunta a toda la red «¿quién tiene esta IP?» (ARP), como hacen los escáneres de red.
+// Contesta cualquier cosa encendida, aunque su cortafuegos no deje pasar los pings.
+bool hwEnRed(const uint8_t ip[4], uint8_t mac[6]);
+
 // ── Entender los tiempos (sin tocar pines: se puede probar en el PC) ──
 // NEC: cabecera de 13,5 ms y 32 bits de 1,12 ms (0) o 2,25 ms (1). 0 = no es NEC
 inline uint32_t decodificarNEC(const uint16_t* us, int n) {

@@ -4,6 +4,9 @@
 #include "WatchdogWeb.h"
 #include "WatchdogHardware.h"
 #include <soc/gpio_struct.h>
+#include <esp_netif.h>
+#include <esp_netif_net_stack.h>
+#include <lwip/etharp.h>
 
 // ── CC1101 (433,92 MHz, OOK). Mismos ajustes que en los tableros ──
 static uint8_t spiByte(uint8_t v) {
@@ -141,4 +144,35 @@ int hwTempTiempos(uint16_t* us, int max, bool dht11) {
   int n = 0;
   for (; n < mTemp.n && n < max; n++) us[n] = mTemp.us[n];
   return n;
+}
+
+// ── ¿Hay algo encendido con esa IP? (ARP) ───────────────────
+struct PreguntaARP { ip4_addr_t ip; uint8_t mac[6]; bool preguntar, olvidar, esta; };
+
+// Dentro de la tarea de la red (lwIP no deja tocar su tabla desde fuera)
+static esp_err_t arpEnRed(void* ctx) {
+  PreguntaARP* p = (PreguntaARP*)ctx;
+  struct netif* n = (struct netif*)esp_netif_get_netif_impl(WiFi.STA.netif());
+  if (!n) return ESP_FAIL;
+  if (!ip4_addr_netcmp(&p->ip, netif_ip4_addr(n), netif_ip4_netmask(n))) return ESP_FAIL;   // es de otra red
+  if (p->olvidar) etharp_cleanup_netif(n);       // la tabla recuerda 5 minutos: hay que preguntar de nuevo
+  if (p->preguntar) etharp_request(n, &p->ip);
+  struct eth_addr* e = nullptr;
+  const ip4_addr_t* quien = nullptr;
+  p->esta = etharp_find_addr(n, &p->ip, &e, &quien) >= 0 && e;
+  if (p->esta) memcpy(p->mac, e->addr, 6);
+  return ESP_OK;
+}
+
+bool hwEnRed(const uint8_t ip[4], uint8_t mac[6]) {
+  PreguntaARP p = {};
+  IP4_ADDR(&p.ip, ip[0], ip[1], ip[2], ip[3]);
+  for (int t = 0; t < 30; t++) {                 // 3 preguntas, medio segundo de espera cada una
+    p.olvidar   = t == 0;
+    p.preguntar = t % 10 == 0;
+    if (esp_netif_tcpip_exec(arpEnRed, &p) != ESP_OK) return false;
+    if (p.esta) { memcpy(mac, p.mac, 6); return true; }
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+  return false;
 }

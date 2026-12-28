@@ -159,7 +159,7 @@ void cargarDispositivoNVS(int idx) {
   }
   if (campo >= 15) {   // campos nuevos de la v2.0
     dispositivos[idx].codigoRFon = (uint32_t)campos[12].toInt();
-    dispositivos[idx].tipo       = (uint8_t) constrain((int)campos[13].toInt(), 0, 2);
+    dispositivos[idx].tipo       = (uint8_t) constrain((int)campos[13].toInt(), 0, 3);
     dispositivos[idx].puerto     = (uint16_t)constrain((int)campos[14].toInt(), 1, 65535);
   }
 }

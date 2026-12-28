@@ -15,6 +15,7 @@ volatile uint8_t estadoID[256];
 // Aparatos vigilados que has apagado TÚ con un botón: no se vigilan, o el
 // Watchdog creería que se han colgado y los volvería a encender
 bool          apagadoAdrede[MAX_DISPOSITIVOS];
+bool          seFue[MAX_DISPOSITIVOS];
 unsigned long adredeDesde[MAX_DISPOSITIVOS];
 
 static void guardarAdrede() {
@@ -34,6 +35,7 @@ void ponerAdrede(int i, bool apagado) {
   fallosActuales[i]    = 0;
   reiniciosSeguidos[i] = 0;
   ultimoResultado[i]   = R_SIN_MIRAR;
+  seFue[i]             = false;
   enGracia[i]          = !apagado;      // al encenderlo, tiempo para arrancar
   tiempoReinicio[i]    = millis();
   confirmado[i]        = 0;
@@ -135,7 +137,7 @@ void cargarBotonesNVS() {
   p.end();
   ponerBotones(t);
   crearBotonesDeFabrica();
-  for (int i = 0; i < MAX_DISPOSITIVOS; i++) apagadoAdrede[i] = (m & (1ULL << i)) != 0;
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) { apagadoAdrede[i] = (m & (1ULL << i)) != 0; seFue[i] = true; }
 }
 
 // ── ¿Qué aparatos vigilados alimenta el enchufe de este botón? ─

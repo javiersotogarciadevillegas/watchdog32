@@ -107,7 +107,7 @@ void handleGuardarDispositivos() {
     d.estadoESP  = (server.arg(pre + "est") == "1");
     d.codigoRF   = (uint32_t)strtoul(server.arg(pre + "rf").c_str(), nullptr, 10) & 0xFFFFFF; // RF usa 24 bits
     d.codigoRFon = (uint32_t)strtoul(server.arg(pre + "rfon").c_str(), nullptr, 10) & 0xFFFFFF;
-    d.tipo       = (uint8_t) constrain((int)server.arg(pre + "tipo").toInt(), 0, 2);
+    d.tipo       = (uint8_t) constrain((int)server.arg(pre + "tipo").toInt(), 0, 3);
     d.puerto     = (uint16_t)constrain((int)server.arg(pre + "pto").toInt(), 1, 65535);
     d.usarESPNOW = server.hasArg(pre + "uESP");
     d.usarRF     = server.hasArg(pre + "uRF");
@@ -162,6 +162,16 @@ void handleAccion() {
     else if (!ponerOrden(server.arg("v"))) { server.send(400, "text/plain", "Orden no valido"); return; }
     else if (server.hasArg("t")) ponerTitulos(server.arg("t"));
     if (!guardarOrdenNVS()) { server.send(500, "text/plain", "No se ha podido guardar"); return; }
+  } else if (a == "mirar") {
+    if (!server.hasArg("i") || i < 0 || i >= MAX_DISPOSITIVOS || dispositivos[i].ip.length() == 0) { server.send(409, "text/plain; charset=utf-8", "Ese aparato no tiene IP"); return; }
+    if (mirarI >= 0) { server.send(409, "text/plain; charset=utf-8", "Ya se está comprobando otro. Espera un momento"); return; }
+    mirarTexto = "";
+    mirarI = i;
+    server.send(200, "text/plain", "ok");
+    return;
+  } else if (a == "mirado") {                     // vacío = todavía no ha terminado
+    server.send(200, "text/plain; charset=utf-8", mirarI >= 0 ? String() : mirarTexto);
+    return;
   } else if (a == "corriente") {
     if (!server.hasArg("i") || i < 0 || i >= MAX_DISPOSITIVOS || dispositivos[i].ip.length() || !dispositivos[i].usarESPNOW) {
       server.send(409, "application/json", "{\"error\":\"Ese aparato ha cambiado: recarga la página\"}"); return;
@@ -467,7 +477,7 @@ void handleEstado() {
     int corriente = e == EST_NOSE ? 0 : (e == EST_ON || e == EST_ON_CONF) == d.estadoESP ? 2 : 1;
     const char* est = solo ? "solo" : esperandoReencender[i] ? "apagado" : apagadoAdrede[i] ? "adrede" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
                     : enPausa(i) ? "pausa" : ultimoResultado[i] == R_VIVO ? "ok" : ultimoResultado[i] == R_A_MEDIAS ? "medias"
-                    : ultimoResultado[i] == R_MUERTO ? "caido" : "esperando";
+                    : ultimoResultado[i] == R_MUERTO ? (enRed[i] ? "enred" : "caido") : "esperando";
     String fecha;
     if (fechaReinicio[i]) { time_t t = fechaReinicio[i]; struct tm tm; localtime_r(&t, &tm); char b[20]; strftime(b, sizeof(b), "%d/%m/%Y %H:%M", &tm); fecha = b; }
     if (!primero) j += ",";
@@ -477,6 +487,7 @@ void handleEstado() {
     j += ",\"fallos\":" + String(fallosActuales[i]) + ",\"lim\":" + String(fallosNecesarios(d.maxFallos, ultimoResultado[i] == R_A_MEDIAS)) + ",\"ms\":" + String(latenciaMs[i]);
     j += ",\"disp\":" + String(totalMiradas[i] ? (int)((uint64_t)totalOK[i] * 100 / totalMiradas[i]) : -1);
     j += ",\"uok\":\"" + (tiempoUltimoOK[i] ? "hace " + formatUptime(millis() - tiempoUltimoOK[i]) : String("—")) + "\"";
+    j += ",\"mir\":" + String(tiempoMirado[i] ? (long)((millis() - tiempoMirado[i]) / 1000) : -1L);
     j += ",\"tot\":" + String(reiniciosTotales[i]) + ",\"fecha\":\"" + fecha + "\",\"enchufe\":" + String(confirmado[i]);
     j += ",\"metodo\":" + String(d.usarESPNOW || (d.usarRF && d.codigoRF) ? "true" : "false") + ",\"pausa\":" + String(restanS(pausaDesde[i], pausaMs[i])) + "}";
     mandarTrozo(j);
@@ -932,7 +943,7 @@ static bool aplicarImportJSON(const String& json) {
     if (jsonLong(obj, "maxFallos", n)) d.maxFallos = (uint8_t) constrain((int)n, 1, MAX_FALLOS_LIM);
     if (jsonLong(obj, "tApagado", n))  d.tApagado  = (uint8_t) constrain((int)n, 1, MAX_T_APAGADO);
     if (jsonLong(obj, "codigoRFon", n)) d.codigoRFon = (uint32_t)n & 0xFFFFFF;
-    if (jsonLong(obj, "tipo", n))      d.tipo      = (uint8_t) constrain((int)n, 0, 2);
+    if (jsonLong(obj, "tipo", n))      d.tipo      = (uint8_t) constrain((int)n, 0, 3);
     if (jsonLong(obj, "puerto", n))    d.puerto    = (uint16_t)constrain((int)n, 1, 65535);
     if (jsonLong(obj, "tGracia", n))   d.tGracia   = (uint16_t)constrain((int)n, MIN_T_GRACIA, MAX_T_GRACIA);
 

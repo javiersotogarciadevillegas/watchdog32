@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v2.5"
+#define VERSION_WD      "v2.6"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -115,7 +115,7 @@ extern int     wifiPref;              // índice de red preferida
 // ============================================================
 // ESTRUCTURA DE DISPOSITIVO
 // ============================================================
-enum { TIPO_WEB = 0, TIPO_PING = 1, TIPO_PUERTO = 2 };
+enum { TIPO_WEB = 0, TIPO_PING = 1, TIPO_PUERTO = 2, TIPO_RED = 3 };   // RED: basta con que esté en la red (ordenadores, móviles, teles)
 struct Dispositivo {
   String   nombre;          // Nombre descriptivo
   String   ip;              // IP a vigilar (HTTP /status)
@@ -194,6 +194,12 @@ extern bool            rfUsada[MAX_DISPOSITIVOS];           // ¿se mandó RF al
 extern bool            estabaVivo[MAX_DISPOSITIVOS];        // contestaba justo antes de apagarlo
 extern int8_t          ultimoResultado[MAX_DISPOSITIVOS];   // Resultado de la última comprobación
 extern uint16_t        latenciaMs[MAX_DISPOSITIVOS];
+extern unsigned long   tiempoMirado[MAX_DISPOSITIVOS];     // cuándo se comprobó por última vez (0 = nunca)
+extern bool            enRed[MAX_DISPOSITIVOS];            // no contesta, pero hay algo en la red con esa IP
+extern bool            seFue[MAX_DISPOSITIVOS];            // tras apagarlo a propósito, dejó de contestar
+extern volatile int    mirarI;                             // «Comprobar ahora»: qué aparato (-1 = ninguno)
+extern String          mirarTexto;
+void atenderMirar();
 extern uint32_t        totalMiradas[MAX_DISPOSITIVOS], totalOK[MAX_DISPOSITIVOS];
 extern uint8_t         confirmado[MAX_DISPOSITIVOS];        // 0 sin datos, 1 el enchufe confirma, 2 no confirma
 extern uint8_t         reenviosOn[MAX_DISPOSITIVOS];

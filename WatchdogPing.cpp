@@ -1,6 +1,7 @@
 #include "WatchdogWeb.h"
 #include <esp_task_wdt.h>
 #include "WatchdogRegistro.h"
+#include "WatchdogHardware.h"
 #include <NetworkClient.h>
 #include "ping/ping_sock.h"
 
@@ -170,8 +171,15 @@ static bool abrePuerto(const String& ip, uint16_t puerto, int ms) {
   return ok;
 }
 
+static bool presente(const String& ip, uint8_t mac[6]) {
+  IPAddress a;
+  if (!a.fromString(ip) && !WiFi.hostByName(ip.c_str(), a)) return false;
+  uint8_t b[4] = {a[0], a[1], a[2], a[3]};
+  return hwEnRed(b, mac);
+}
+
 // Pide http://IP:puerto/status. Cualquier respuesta (200, 401, 404...) es que está vivo.
-static bool contestaWeb(const String& ip, uint16_t puerto) {
+static int contestaWeb(const String& ip, uint16_t puerto) {
   HTTPClient http;
   http.begin("http://" + ip + (puerto == 80 ? "" : ":" + String(puerto)) + "/status");
   http.setReuse(false);
@@ -179,7 +187,7 @@ static bool contestaWeb(const String& ip, uint16_t puerto) {
   http.setTimeout(4000);
   int codigo = http.GET();
   http.end();
-  return codigo > 0;
+  return codigo;
 }
 
 // Comprueba un aparato SIN fiarse de un solo fallo: si no contesta, espera un
@@ -188,20 +196,61 @@ static bool contestaWeb(const String& ip, uint16_t puerto) {
 Resultado comprobar(const Dispositivo& d, uint16_t* ms) {
   unsigned long inicio = millis();
   *ms = 0;
+  uint8_t mac[6];
   for (int vez = 0; vez < 2; vez++) {
     if (vez) { esp_task_wdt_reset(); vTaskDelay(pdMS_TO_TICKS(1500)); }
     unsigned long t0 = millis();
     bool ok = d.tipo == TIPO_PING   ? pingICMP(d.ip, 3)
             : d.tipo == TIPO_PUERTO ? abrePuerto(d.ip, d.puerto, 3000)
-            :                         contestaWeb(d.ip, d.puerto);
+            : d.tipo == TIPO_RED    ? (pingICMP(d.ip, 2) || presente(d.ip, mac))
+            :                         contestaWeb(d.ip, d.puerto) > 0;
     if (ok) { *ms = (uint16_t)min(millis() - t0, 65535UL); return R_VIVO; }
   }
   esp_task_wdt_reset();
-  bool contestaPing = d.tipo != TIPO_PING && pingICMP(d.ip, 3);
+  bool contestaPing = d.tipo != TIPO_PING && d.tipo != TIPO_RED && pingICMP(d.ip, 3);
   // Si a la vez se estaban buscando redes WiFi, este fallo no vale
   if (escaneando || (ultimoEscaneo && ultimoEscaneo - inicio < millis() - inicio + 1)) return R_SIN_MIRAR;
   if (contestaPing) return R_A_MEDIAS;
   return R_MUERTO;
+}
+
+// ── 🔎 «Comprobar ahora»: qué contesta exactamente un aparato ──
+volatile int mirarI = -1;
+String       mirarTexto;
+
+void atenderMirar() {
+  int i = mirarI;
+  if (i < 0) return;
+  xSemaphoreTake(watchdogMutex, portMAX_DELAY);
+  Dispositivo d = dispositivos[i];
+  xSemaphoreGive(watchdogMutex);
+  String t;
+  uint8_t mac[6];
+  esp_task_wdt_reset();
+  pingICMP(d.ip, 4);
+  uint32_t pings = pingRecibidos;
+  t = "Ping: contesta " + String(pings) + " de 4\n";
+  esp_task_wdt_reset();
+  bool puerta;
+  if (d.tipo == TIPO_PUERTO) {
+    puerta = abrePuerto(d.ip, d.puerto, 3000);
+    t += "Puerto " + String(d.puerto) + ": " + (puerta ? "abierto" : "no contesta") + "\n";
+  } else {
+    int c = contestaWeb(d.ip, d.puerto);
+    puerta = c > 0;
+    t += "Página web: " + (puerta ? "contesta (código " + String(c) + ")" : String("no contesta")) + "\n";
+  }
+  esp_task_wdt_reset();
+  bool red = presente(d.ip, mac);
+  t += "En la red: " + (red ? "sí, con la MAC " + macToString(mac) : String("no aparece")) + "\n\n";
+  bool apuntada = false;
+  for (int k = 0; k < 6; k++) apuntada |= d.mac[k] != 0;
+  if (pings || puerta) t += "✅ Hay algo ENCENDIDO en esa IP.";
+  else if (red) t += "🟡 Hay algo encendido en esa IP, pero no contesta. Si es un ordenador, un móvil o una tele es normal: en 📡 Aparatos elige «Que esté en la red».";
+  else t += "❌ APAGADO o fuera de la red: no ha contestado de ninguna forma.";
+  if (red && apuntada && memcmp(mac, d.mac, 6)) t += "\n\n⚠️ La MAC no es la que apuntaste (" + macToString(d.mac) + "): puede que esa IP la tenga ahora otro aparato. Con un repetidor de por medio también puede cambiar.";
+  mirarTexto = t;
+  mirarI = -1;
 }
 
 bool routerVivo() {
@@ -283,34 +332,50 @@ void ejecutarCicloPing() {
     res[i] = R_SIN_MIRAR;
     esp_task_wdt_reset();
     revisarTemporizadores();
+    atenderMirar();
     if (otaEnCurso) return;
 
     if (xSemaphoreTake(watchdogMutex, pdMS_TO_TICKS(100)) != pdTRUE) continue;
     Dispositivo d = dispositivos[i];
     bool saltar   = esperandoReencender[i] || enGracia[i];
-    bool cronico  = reiniciosSeguidos[i] >= MAX_REINICIOS_SEGUIDOS; // lleva mucho caído: no cuenta para juzgar la red
+    bool sinCorte = !d.usarESPNOW && !(d.usarRF && d.codigoRF);
+    // Lleva mucho caído (o ya se avisó y no se puede reiniciar): no cuenta para juzgar la red
+    bool cronico  = reiniciosSeguidos[i] >= MAX_REINICIOS_SEGUIDOS || (sinCorte && reiniciosSeguidos[i] > 0);
+    bool seguia   = cronico && ultimoResultado[i] == R_MUERTO;
     xSemaphoreGive(watchdogMutex);
     if (!d.activo || d.ip.length() == 0 || saltar) continue;
     if (apagadoAdrede[i]) {
       // Apagado por ti con un botón: solo se mira si alguien lo ha vuelto a encender
-      if (millis() - adredeDesde[i] > 30000UL && pingICMP(d.ip, 1)) {
-        ponerAdrede(i, false);
-        anadirLog(d.nombre, "👀 Vuelve a estar encendido: se vigila otra vez");
+      if (millis() - adredeDesde[i] < 30000UL) continue;
+      if (!pingICMP(d.ip, 2)) { seFue[i] = true; continue; }
+      bool volvio = seFue[i];
+      ponerAdrede(i, false);
+      if (volvio) anadirLog(d.nombre, "👀 Vuelve a estar encendido: se vigila otra vez");
+      else {
+        anadirLog(d.nombre, "❗ Se mandó apagar, pero sigue encendido: ese enchufe no le corta la corriente");
+        avisar("❗ " + d.nombre + ": se mandó apagar, pero sigue encendido");
       }
       continue;
     }
 
     uint16_t ms = 0;
-    res[i] = comprobar(d, &ms);
+    uint8_t mac[6];
+    // Los que llevan mucho apagados se miran deprisa, para no retrasar a los demás
+    bool nada = seguia && !escaneando && !pingICMP(d.ip, 2) && !presente(d.ip, mac);
+    res[i] = nada ? R_MUERTO : comprobar(d, &ms);
     if (WiFi.status() != WL_CONNECTED) { ultimoSinRed = millis(); return; }  // se ha ido MI WiFi: nada de esto vale
     if (res[i] == R_SIN_MIRAR) continue;
     if (apagadoAdrede[i]) { res[i] = R_SIN_MIRAR; continue; }   // apagado con un botón mientras se comprobaba
     bool vivo = res[i] == R_VIVO;
+    // Sin enchufe que reiniciar: mirar si está en la red aunque no conteste (un ordenador con cortafuegos)
+    bool hay = res[i] == R_MUERTO && !nada && sinCorte && presente(d.ip, mac);
     if (!vivo) muertos++;
     if (!cronico && d.ip != router) { comprobados++; if (res[i] != R_MUERTO) vivos++; }
 
     xSemaphoreTake(watchdogMutex, portMAX_DELAY);
     ultimoResultado[i] = res[i];
+    tiempoMirado[i] = millis();
+    enRed[i] = hay;
     latenciaMs[i] = ms;
     totalMiradas[i]++;
     if (vivo) {

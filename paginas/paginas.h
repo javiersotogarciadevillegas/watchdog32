@@ -102,12 +102,12 @@ static const char PAG_PANEL[] PROGMEM = CABECERA_HTML R"html(<title>🐕 Watchdo
 <form action="/testRF" method="POST"><label>Código RF 433 MHz<input type="number" name="codigoRF" min="1" max="16777215" required placeholder="12345678"></label><br><button class="btn-orange">📻 Enviar RF</button></form></div></details>
 <script>
 )html" JS_POR_IP JS_GRUPOS JS_ARRASTRAR R"html(const $=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-const NOTA={ok:['✅ Funciona','ok'],inactivo:['— Sin vigilar',''],apagado:['⏳ Apagado, ahora vuelve','med'],gracia:['🛡️ Arrancando','med'],pausa:['⏸️ En pausa','med'],esperando:['🔎 Sin comprobar todavía',''],medias:['⚠️ Responde al ping, pero no su página','med'],caido:['❌ No responde','mal'],adrede:['🎛️ Apagado a propósito: no se vigila','med'],sinip:['❓ Falta la IP','med']};
+const NOTA={ok:['✅ Funciona','ok'],inactivo:['— Sin vigilar',''],apagado:['⏳ Apagado, ahora vuelve','med'],gracia:['🛡️ Arrancando','med'],pausa:['⏸️ En pausa','med'],esperando:['🔎 Sin comprobar todavía',''],medias:['⚠️ Responde al ping, pero no su página','med'],caido:['❌ No responde','mal'],enred:['🟡 Está en la red, pero no contesta','med'],adrede:['🎛️ Apagado a propósito: no se vigila','med'],sinip:['❓ Falta la IP','med']};
 async function mandar(d){await fetch('/accion',{method:'POST',body:new URLSearchParams(d)});ver()}
 function pausa(i,m){mandar({a:'pausa',i:i,min:m})}
 function reiniciar(i,n){if(confirm('¿Cortar la corriente a «'+n+'» y volver a encenderlo?'))mandar({a:'reiniciar',i:i})}
 $('porip').onchange=e=>mandar({a:'porip',v:e.target.checked?1:0});
-let html='',IP=true,foto=-1;
+let mirando=false,html='',IP=true,foto=-1;
 function ponFoto(h){if(h===foto)return;foto=h;$('foto').hidden=$('quita').hidden=!h;if(h)$('foto').src='/foto?v='+h;$('pon').textContent=h?'📷 Cambiar foto':'📷 Poner una foto'}
 $('foto').onclick=()=>{const g=E('div');g.id='grande';const m=E('img');m.src=$('foto').src;g.append(m);g.onclick=()=>g.remove();document.body.append(g)};
 $('pon').onclick=()=>$('fich').click();$('quita').onclick=()=>{if(confirm('¿Quitar la foto?'))mandar({a:'quitarfoto'})};
@@ -116,8 +116,9 @@ const l=Math.min(m.naturalWidth,m.naturalHeight);let b;for(const [t,q] of [[480,
 const f=new FormData();f.append('foto',b,'foto.jpg');const r=await fetch('/foto',{method:'POST',body:f});if(!r.ok)throw Error(await r.text());$('fotoMsg').textContent='✅ Foto guardada';ver()}catch(x){$('fotoMsg').textContent='❌ '+(x.message||'No se pudo subir')}URL.revokeObjectURL(u)};
 async function luz(a,i,n,v){const r=await fetch('/accion',{method:'POST',body:new URLSearchParams({a,i,n,v})}).catch(()=>0);if(!r||!r.ok)alert(r?(await r.json().catch(()=>({}))).error||'No se ha podido':'El Watchdog no contesta');html='';ver()}
 function interruptor(on,f){const b=E('button','gordo '+(on?'btn-red':'btn-green'),on?'Apagar':'Encender');b.onclick=()=>{b.disabled=true;b.textContent='📡 Mandando...';f(on?0:1)};return b}
+async function mirar(b,i,n){b.disabled=true;b.textContent='🔎 Comprobando...';const pide=a=>fetch('/accion',{method:'POST',body:new URLSearchParams({a,i})});let t='';mirando=true;try{const r=await pide('mirar');if(!r.ok)t=await r.text();for(let k=0;!t&&k<50;k++){await new Promise(s=>setTimeout(s,900));t=await(await pide('mirado')).text()}}catch(e){t='El Watchdog no contesta'}mirando=false;alert(n+'\n\n'+(t||'No ha dado tiempo. Vuelve a probar.'));html='';ver()}
 async function colocado(){const r=await fetch('/accion',{method:'POST',body:new URLSearchParams({a:'orden',v:[...$('aps').children].map(e=>e.dataset.i).join()})}).catch(()=>0);if(!r||!r.ok)alert('No se pudo guardar el orden');html='';ver()}
-async function ver(){if(llevando)return;let d;try{const r=await fetch('/estado',{cache:'no-store'});if(!r.ok)throw 0;d=await r.json();if(llevando)return}catch(e){$('barra').textContent='📴 El Watchdog no contesta. Reintentando...';return}
+async function ver(){if(llevando||mirando)return;let d;try{const r=await fetch('/estado',{cache:'no-store'});if(!r.ok)throw 0;d=await r.json();if(llevando||mirando)return}catch(e){$('barra').textContent='📴 El Watchdog no contesta. Reintentando...';return}
 $('barra').innerHTML='';[['IP ',d.ip],['  ·  WiFi ',d.ssid+' ('+d.rssi+' dBm)'],['  ·  Canal ',d.canal],['  ·  Encendido ',d.uptime],['  ·  ',d.ver],...(d.temp?[['  ·  🌡️ ',d.temp.length?d.temp[0].toFixed(1).replace('.',',')+' °C, humedad '+d.temp[1]+' %':'sin lectura']]:[])].forEach(p=>{$('barra').append(p[0],E('span','',p[1]))});
 $('avisos').innerHTML='';const av=[];if(d.clave1234)av.push('⚠️ Sigues con la contraseña de fábrica 1234. Cámbiala en ⚙️ Config.');
 if(d.red==1)av.push('🌐 El router no contesta: no se reinicia nada hasta que vuelva.');if(d.red==2)av.push('🌐 Han caído varios aparatos a la vez: parece un fallo de la red. Se espera un rato antes de reiniciar nada.');
@@ -127,23 +128,25 @@ ponFoto(d.foto);IP=d.porip;$('porip').checked=IP;if(IP)d.aps=porGrupos(d.aps);co
 if(!d.aps.length)$('aps').append(E('p','nota','Todavía no hay aparatos. Pulsa ➕ Añadir aparato.'));
 d.aps.forEach(a=>{if(a.g!=null){const t=E('div','grupo',a.g);t.dataset.i=a.i;$('aps').append(t);return}const n=a.est=='solo'?[['❔ No se sabe cómo está',''],['⚪ Apagado',''],['🔵 Encendido','azul']][a.enc]:NOTA[a.est]||['?',''],c=E('div','ap '+n[1]);c.append(E('b','n',a.nombre||a.ip||'Aparato '+(a.i+1)));
 c.append(E('div','e',n[0]+(a.fallos?' ('+a.fallos+' de '+a.lim+' fallos)':'')));const l=E('dl');const f=(k,v)=>{l.append(E('dt','',k),E('dd','',v))};
-if(a.est=='solo')f('Enchufe','ESP-NOW nº '+a.num+' · sin IP, no se vigila');else{f('IP',a.ip||'—');if(a.enc)f('Corriente',a.enc==2?'🔵 dada':'⚪ cortada');if(a.ms)f('Tarda',a.ms+' ms');if(a.disp>=0)f('Contesta',a.disp+' % de las veces');f('Última vez bien',a.uok);f('Reinicios',a.tot+(a.fecha?' (último: '+a.fecha+')':''))}
+if(a.est=='solo')f('Enchufe','ESP-NOW nº '+a.num+' · sin IP, no se vigila');else{f('IP',a.ip||'—');if(a.enc)f('Corriente',a.enc==2?'🔵 dada':'⚪ cortada');if(a.ms)f('Tarda',a.ms+' ms');if(a.disp>=0)f('Contesta',a.disp+' % de las veces');f('Última vez bien',a.uok);if(a.mir>=0)f('Comprobado','hace '+(a.mir<60?a.mir+' s':Math.round(a.mir/60)+' min'));f('Reinicios',a.tot+(a.fecha?' (último: '+a.fecha+')':''))}
 if(a.enchufe)f('Enchufe',a.enchufe==1?'✅ confirmó la última orden':'⚠️ no confirmó la última orden');c.append(l);
 const z=E('div','fila');if(a.est=='solo')z.append(interruptor(a.enc==2,v=>luz('corriente',a.i,a.nombre,v)));else if(a.metodo){const b=E('button','btn-orange','🔄 Reiniciar');b.disabled=a.est=='apagado';b.onclick=()=>reiniciar(a.i,a.nombre||a.ip);z.append(b)}else z.append(E('small','malo','Sin ESP-NOW ni RF: no se puede reiniciar'));
 if(a.est!='inactivo'&&a.est!='solo'){const p=E('button','',a.pausa>0?'▶️ Reanudar ('+Math.ceil(a.pausa/60)+' min)':'⏸️ Pausar 30 min');p.onclick=()=>pausa(a.i,a.pausa>0?0:30);z.append(p)}
-c.append(z);c.dataset.i=a.i;if(!IP){c.classList.add('movible');movible($('aps'),c,()=>!IP,colocado)}$('aps').append(c)})}
+if(a.ip){const m=E('button','','🔎 Comprobar ahora');m.onclick=()=>mirar(m,a.i,a.nombre||a.ip);z.append(m)}c.append(z);c.dataset.i=a.i;if(!IP){c.classList.add('movible');movible($('aps'),c,()=>!IP,colocado)}$('aps').append(c)})}
 ver();setInterval(ver,3000);
 </script></body></html>)html";
 
 static const char PAG_APARATOS[] PROGMEM = CABECERA_HTML R"html(<title>📡 Aparatos</title></head><body>
 <h1>📡 Aparatos vigilados</h1>)html" MENU_HTML R"html(
-<div id="msg" class="sub" role="status">Cargando...</div><div class="fila" style="justify-content:center;margin-bottom:12px"><button id="poripya">🔢 Ordenar por IP</button><button id="nuevoG">🏷️ Añadir título de grupo</button><small style="flex-basis:100%;text-align:center">Arrastra cada aparato a su sitio (en el móvil, mantenlo pulsado o cógelo por ☰). Cada título manda sobre lo que tiene debajo. El orden se guarda solo.</small></div>
+<div id="msg" class="sub" role="status">Cargando...</div><div class="fila" style="justify-content:center;margin-bottom:12px"><button id="poripya">🔢 Ordenar por IP</button><button id="nuevoG">🏷️ Añadir título de grupo</button><small style="flex-basis:100%;text-align:center">Arrastra cada aparato a su sitio (en el móvil, mantenlo pulsado o cógelo por ☰). La bolita dice cómo está ahora: 🟢 encendido, 🔴 no contesta, 🟡 a medias, 🔵 encendido sin IP, ⚪ sin vigilar o apagado. Cada título manda sobre lo que tiene debajo. El orden se guarda solo.</small></div>
 <div id="lista"></div>
 <p style="text-align:center;margin:4px 0 10px"><button class="btn-blue" id="nuevo">➕ Añadir aparato</button> <small id="libres"></small></p>
 <div class="fila" style="justify-content:center;position:sticky;bottom:0;background:#0f172a;padding:12px"><button class="btn-green" id="guardar">💾 Guardar cambios</button></div>
 <script>
-)html" JS_POR_IP JS_GRUPOS JS_ARRASTRAR R"html(const $=i=>document.getElementById(i);let D=[],G=[];
-const C=[['nom','Nombre','text','maxlength=32'],['ip','IP (vacía si no tiene)','text','maxlength=64 placeholder=192.168.1.100'],['tipo','Cómo se comprueba','sel',[['0','Página web (cámaras, tableros)'],['1','Ping (cualquier aparato)'],['2','Puerto abierto']]],['pto','Puerto (80 si no sabes)','number','min=1 max=65535'],
+)html" JS_POR_IP JS_GRUPOS JS_ARRASTRAR R"html(const $=i=>document.getElementById(i);let D=[],G=[],V={};
+const VIVO={ok:['🟢','Encendido'],caido:['🔴','No contesta'],enred:['🟡','En la red, pero no contesta'],medias:['🟡','Contesta a medias'],apagado:['🟡','Reiniciándose'],gracia:['🟡','Arrancando'],pausa:['⏸️','En pausa'],adrede:['⚪','Apagado a propósito'],inactivo:['⚪','Sin vigilar'],sinip:['⚪','Sin IP'],esperando:['❔','Sin comprobar']};
+async function vivos(){try{const d=await(await fetch('/estado',{cache:'no-store'})).json();V={};d.aps.forEach(a=>{if(a.g==null)V[a.i]=a.est=='solo'?[['❔','No se sabe'],['⚪','Apagado'],['🔵','Encendido']][a.enc]:VIVO[a.est]})}catch(e){V={}}D.forEach((_,i)=>{if($('a'+i))rev(i)})}
+const C=[['nom','Nombre','text','maxlength=32'],['ip','IP (vacía si no tiene)','text','maxlength=64 placeholder=192.168.1.100'],['tipo','Cómo se comprueba','sel',[['0','Página web (cámaras, tableros)'],['1','Ping (cualquier aparato)'],['2','Puerto abierto'],['3','Que esté en la red (ordenadores, móviles, teles)']]],['pto','Puerto (80 si no sabes)','number','min=1 max=65535'],
 ['uESP','📡 Reiniciar por ESP-NOW','chk'],['bot','Nº de botón / ID del enchufe','number','min=1 max=255'],['est','El relé, con el aparato funcionando, está','sel',[['1','ENCENDIDO (ON)'],['0','APAGADO (OFF)']]],
 ['uRF','📻 Reiniciar por RF 433 MHz','chk'],['rf','Código RF de apagar','number','min=0 max=16777215'],['rfon','Código RF de encender (0 = el mismo)','number','min=0 max=16777215'],
 ['mFal','Fallos seguidos para actuar','number','min=1 max=10'],['tAp','Segundos apagado','number','min=1 max=60'],['tGr','Segundos que tarda en arrancar','number','min=10 max=300'],['mac','MAC (solo para apuntarla)','text','maxlength=17']];
@@ -173,12 +176,13 @@ function quitar(i){if(!confirm('¿Quitar «'+(val(i,'nom')||val(i,'ip')||'este a
 const val=(i,c)=>{const e=$('a'+i).querySelector('[data-c='+c+']');return e.type=='checkbox'?e.checked:e.value.trim()};
 const IPOK=s=>/^(\d{1,3})(\.\d{1,3}){3}$/.test(s)?s.split('.').every(n=>n<256):/^[a-z0-9-]*[a-z][a-z0-9.-]*$/i.test(s);
 function cambiado(i){return ['act',...C.map(c=>c[0])].some(c=>String(val(i,c))!=String(D[i][c]))}
-function rev(i){const t=$('a'+i),a=[],act=val(i,'act'),ip=val(i,'ip');t.querySelector('.tit').textContent=(act?'🟢 ':'⚪ ')+(visibles().filter(x=>num(x)<D.length).indexOf(t)+1)+'. '+(val(i,'nom')||'(vacío)')+(ip?' · '+ip:'')+(cambiado(i)?' ✏️':'');
+function rev(i){const t=$('a'+i),a=[],act=val(i,'act'),ip=val(i,'ip');t.querySelector('.tit').textContent=(V[i]?V[i][0]:act?'❔':'⚪')+' '+(visibles().filter(x=>num(x)<D.length).indexOf(t)+1)+'. '+(val(i,'nom')||'(vacío)')+(ip?' · '+ip:'')+(V[i]?' · '+V[i][1]:'')+(cambiado(i)?' ✏️':'');
 if(ip&&!IPOK(ip))a.push('La IP no parece correcta.');if(!ip&&val(i,'nom'))a.push(val(i,'uESP')?'Sin IP no se puede vigilar, pero sale en el panel con su luz azul y su botón.':'Falta la IP.');if(act&&!val(i,'uESP')&&!(val(i,'uRF')&&+val(i,'rf')))a.push('Sin ESP-NOW ni RF solo avisará: no podrá reiniciarlo.');
 if(ip)D.forEach((_,j)=>{if(j!=i&&$('a'+j)&&val(j,'ip')==ip)a.push('«'+(val(j,'nom')||'Otro aparato')+'» tiene la misma IP.')});
 if(val(i,'uRF')&&+val(i,'rf')&&!+val(i,'rfon'))a.push('Con un solo código RF no se sabe si queda encendido o apagado. Si tu enchufe tiene dos (ON y OFF), pon los dos.');
 t.querySelector('p.malo').textContent=a.length?'⚠️ '+a.join(' '):''}
-async function cargar(){const j=await(await fetch('/api/dispositivos',{cache:'no-store'})).json();D=j.aps;G=j.grupos;pinta()}
+async function cargar(){const j=await(await fetch('/api/dispositivos',{cache:'no-store'})).json();D=j.aps;G=j.grupos;pinta();vivos()}
+setInterval(vivos,5000);
 cargar().then(()=>$('msg').textContent='Toca un aparato para abrirlo. Los cambiados llevan ✏️ hasta que guardes.').then(()=>{if(location.hash=='#nuevo'){history.replaceState(0,'','/dispositivos');nuevo()}}).catch(()=>$('msg').textContent='❌ No se pudo leer la lista');
 $('guardar').onclick=async()=>{const lotes=[];let n=0,p;D.forEach((_,i)=>{if(!cambiado(i))return;if(n++%8==0)lotes.push(p=new URLSearchParams());['act',...C.map(c=>c[0])].forEach(c=>{const v=val(i,c);if(v!==false)p.set('d'+i+'_'+c,v===true?1:v)})});
 if(!n){$('msg').textContent='No hay cambios que guardar.';return}$('guardar').disabled=true;try{for(const l of lotes){const r=await fetch('/guardarDispositivos',{method:'POST',body:l});if(!r.ok)throw 0}await cola;await mandaOrden();await cargar();$('msg').textContent='✅ Guardado ('+n+')';}catch(e){$('msg').textContent='❌ No se pudo guardar todo. Vuelve a abrir esta página y mira qué falta.'}$('guardar').disabled=false};
