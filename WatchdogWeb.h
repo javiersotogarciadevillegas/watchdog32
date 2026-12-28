@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v2.6"
+#define VERSION_WD      "v2.7"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -196,6 +196,9 @@ extern int8_t          ultimoResultado[MAX_DISPOSITIVOS];   // Resultado de la �
 extern uint16_t        latenciaMs[MAX_DISPOSITIVOS];
 extern unsigned long   tiempoMirado[MAX_DISPOSITIVOS];     // cuándo se comprobó por última vez (0 = nunca)
 extern bool            enRed[MAX_DISPOSITIVOS];            // no contesta, pero hay algo en la red con esa IP
+extern uint8_t         historia[MAX_DISPOSITIVOS];         // las 8 últimas comprobaciones, un bit cada una (1 = contestó)
+extern uint8_t         nHistoria[MAX_DISPOSITIVOS];        // cuántas de esas 8 valen
+String dudaDe(int i);                                      // por qué no es seguro lo que dice el panel ("" = es seguro)
 extern bool            seFue[MAX_DISPOSITIVOS];            // tras apagarlo a propósito, dejó de contestar
 extern volatile int    mirarI;                             // «Comprobar ahora»: qué aparato (-1 = ninguno)
 extern String          mirarTexto;

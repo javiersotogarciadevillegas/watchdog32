@@ -214,6 +214,27 @@ Resultado comprobar(const Dispositivo& d, uint16_t* ms) {
   return R_MUERTO;
 }
 
+// ── ❔ ¿Es seguro lo que dice el panel? ──────────────────────
+// Solo se da por seguro lo que se ha visto hace poco, con la red bien y sin contradicciones.
+String dudaDe(int i) {
+  int8_t r = ultimoResultado[i];
+  if (r == R_SIN_MIRAR) return "";                    // ya pone «Sin comprobar todavía»
+  if (WiFi.status() != WL_CONNECTED) return "el Watchdog se ha quedado sin WiFi";
+  if (r == R_MUERTO && estadoRed == RED_SIN_ROUTER) return "el router no contesta";
+  if (r == R_MUERTO && estadoRed == RED_CAIDA_GENERAL) return "han caído varios a la vez: puede ser la red";
+  unsigned long hace = (millis() - tiempoMirado[i]) / 1000;
+  if (hace > max(240UL, cfgIntervalo * 3UL + 60)) return "hace " + String(hace / 60) + " min que no se ha podido comprobar";
+  if (r == R_MUERTO && enRed[i]) return "no contesta, pero hay algo encendido con esa IP";
+  int n = nHistoria[i], si = __builtin_popcount(historia[i] & ((1u << n) - 1));
+  if (r == R_MUERTO && n > 1 && (historia[i] & 2)) return "solo ha fallado una vez: se está volviendo a mirar";
+  if (r == R_MUERTO && n == 1) return "solo se ha mirado una vez";
+  // Va y viene: alterna entre contestar y no contestar
+  int cambios = 0;
+  for (int k = 0; k + 1 < n; k++) cambios += ((historia[i] >> k) & 1) != ((historia[i] >> (k + 1)) & 1);
+  if (cambios >= 3) return "va y viene: ha contestado " + String(si) + " de las últimas " + String(n) + " veces (WiFi flojo)";
+  return "";
+}
+
 // ── 🔎 «Comprobar ahora»: qué contesta exactamente un aparato ──
 volatile int mirarI = -1;
 String       mirarTexto;
@@ -376,6 +397,8 @@ void ejecutarCicloPing() {
     ultimoResultado[i] = res[i];
     tiempoMirado[i] = millis();
     enRed[i] = hay;
+    historia[i] = (historia[i] << 1) | (res[i] != R_MUERTO);
+    if (nHistoria[i] < 8) nHistoria[i]++;
     latenciaMs[i] = ms;
     totalMiradas[i]++;
     if (vivo) {

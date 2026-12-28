@@ -30,6 +30,7 @@ int8_t         ultimoResultado[MAX_DISPOSITIVOS];
 uint16_t       latenciaMs[MAX_DISPOSITIVOS];
 unsigned long  tiempoMirado[MAX_DISPOSITIVOS];
 bool           enRed[MAX_DISPOSITIVOS];
+uint8_t        historia[MAX_DISPOSITIVOS], nHistoria[MAX_DISPOSITIVOS];
 uint32_t       totalMiradas[MAX_DISPOSITIVOS], totalOK[MAX_DISPOSITIVOS];
 uint8_t        confirmado[MAX_DISPOSITIVOS];
 uint8_t        reenviosOn[MAX_DISPOSITIVOS];

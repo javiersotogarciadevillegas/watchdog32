@@ -29,7 +29,7 @@ String formatUptime(unsigned long ms) {
 // ============================================================
 // PÁGINAS FIJAS — los estilos van en /estilo.css (el navegador los guarda)
 // ============================================================
-static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v4'>"; }
+static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v5'>"; }
 
 // Las páginas van comprimidas (gzip) y las abre el navegador. Se cambian en paginas/paginas.h
 template <size_t N> static void paginaFija(const uint8_t (&gz)[N]) {
@@ -122,6 +122,7 @@ void handleGuardarDispositivos() {
     fallosActuales[i] = 0;
     reiniciosSeguidos[i] = 0;
     ultimoResultado[i] = R_SIN_MIRAR;
+    nHistoria[i] = 0;
     if (d.ip != ipAntes) { totalMiradas[i] = totalOK[i] = 0; tiempoUltimoOK[i] = 0; }
     bool otroEnchufe = d.numBoton != botonAntes;
     bool huecoNuevo = d.ip != ipAntes && (ipAntes.length() == 0 || d.ip.length() == 0);
@@ -487,6 +488,10 @@ void handleEstado() {
     j += ",\"fallos\":" + String(fallosActuales[i]) + ",\"lim\":" + String(fallosNecesarios(d.maxFallos, ultimoResultado[i] == R_A_MEDIAS)) + ",\"ms\":" + String(latenciaMs[i]);
     j += ",\"disp\":" + String(totalMiradas[i] ? (int)((uint64_t)totalOK[i] * 100 / totalMiradas[i]) : -1);
     j += ",\"uok\":\"" + (tiempoUltimoOK[i] ? "hace " + formatUptime(millis() - tiempoUltimoOK[i]) : String("—")) + "\"";
+    String duda;
+    if (solo) { if (e == EST_ON || e == EST_OFF) duda = "se mandó la orden, pero el enchufe no la ha confirmado"; }
+    else if (!strcmp(est, "ok") || !strcmp(est, "medias") || !strcmp(est, "caido") || !strcmp(est, "enred")) duda = dudaDe(i);
+    if (duda.length()) j += ",\"dud\":\"" + duda + "\"";
     j += ",\"mir\":" + String(tiempoMirado[i] ? (long)((millis() - tiempoMirado[i]) / 1000) : -1L);
     j += ",\"tot\":" + String(reiniciosTotales[i]) + ",\"fecha\":\"" + fecha + "\",\"enchufe\":" + String(confirmado[i]);
     j += ",\"metodo\":" + String(d.usarESPNOW || (d.usarRF && d.codigoRF) ? "true" : "false") + ",\"pausa\":" + String(restanS(pausaDesde[i], pausaMs[i])) + "}";
