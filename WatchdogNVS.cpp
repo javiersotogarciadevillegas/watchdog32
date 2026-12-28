@@ -193,12 +193,62 @@ void guardarContadoresNVS() {
   p.end();
 }
 
+// ============================================================
+// ORDEN EN QUE SE ENSEÑAN LOS APARATOS (lo coloca el usuario en 📡 Aparatos)
+// ============================================================
+// Acepta solo números de hueco válidos y sin repetir; los que falten van al final
+bool ponerOrden(const String& lista) {
+  bool visto[MAX_DISPOSITIVOS] = {};
+  uint8_t nuevo[MAX_DISPOSITIVOS];
+  int n = 0, ini = 0;
+  while (ini < (int)lista.length()) {
+    int fin = lista.indexOf(',', ini);
+    if (fin < 0) fin = lista.length();
+    String t = lista.substring(ini, fin);
+    ini = fin + 1;
+    int v = t.toInt();
+    if (t.length() == 0 || !isdigit((unsigned char)t[0]) || v >= MAX_DISPOSITIVOS || visto[v]) return false;
+    visto[v] = true;
+    nuevo[n++] = v;
+  }
+  if (n == 0) return false;
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (!visto[i]) nuevo[n++] = i;
+  memcpy(ordenVista, nuevo, sizeof(ordenVista));
+  return true;
+}
+
+String ordenTexto() {
+  String t;
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) t += (i ? "," : "") + String(ordenVista[i]);
+  return t;
+}
+
+bool guardarOrdenNVS() {
+  Preferences p;
+  if (!p.begin("wdestado", false)) return false;
+  bool ok = p.putBytes("orden", ordenVista, sizeof(ordenVista)) > 0;
+  ok &= p.putBool("porip", ordenPorIP) > 0;
+  p.end();
+  return ok;
+}
+
 void cargarPendientesNVS() {
   Preferences p;
   if (!p.begin("wdestado", true)) return;   // la primera vez no existe
   uint64_t m = 0, r = 0;
   if (p.isKey("pend64")) { p.getBytes("pend64", &m, sizeof(m)); p.getBytes("pendrf64", &r, sizeof(r)); }
   else { m = p.getUInt("pend", 0); r = p.getUInt("pendrf", 0); }   // guardado por la v2.0 (16 aparatos)
+  ordenPorIP = p.getBool("porip", false);
+  if (p.isKey("orden")) {
+    uint8_t o[MAX_DISPOSITIVOS];
+    size_t c = p.getBytesLength("orden");
+    if (c > 0 && c <= sizeof(o)) {
+      p.getBytes("orden", o, c);
+      String t;
+      for (size_t i = 0; i < c; i++) t += (i ? "," : "") + String(o[i]);
+      ponerOrden(t);
+    }
+  }
   // Lo guardado puede ser de cuando cabían menos aparatos: se lee lo que haya
   size_t n = p.isKey("tot") ? p.getBytesLength("tot") : 0;
   if (n > 0 && n <= sizeof(reiniciosTotales)) p.getBytes("tot", reiniciosTotales, n);

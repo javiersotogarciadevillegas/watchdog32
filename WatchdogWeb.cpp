@@ -63,6 +63,8 @@ void handleApiDispositivos() {
   empezarJSON();
   String j = "[";
   j.reserve(1800);
+  uint8_t pos[MAX_DISPOSITIVOS];
+  for (int k = 0; k < MAX_DISPOSITIVOS; k++) pos[ordenVista[k]] = k;
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     const Dispositivo& d = dispositivos[i];
     if (i) j += ",";
@@ -70,7 +72,7 @@ void handleApiDispositivos() {
     j += ",\"tipo\":" + String(d.tipo) + ",\"pto\":" + String(d.puerto) + ",\"bot\":" + String(d.numBoton) + ",\"est\":" + String(d.estadoESP ? 1 : 0);
     j += ",\"rf\":" + String(d.codigoRF) + ",\"rfon\":" + String(d.codigoRFon);
     j += ",\"uESP\":" + String(d.usarESPNOW ? "true" : "false") + ",\"uRF\":" + String(d.usarRF ? "true" : "false") + ",\"act\":" + String(d.activo ? "true" : "false");
-    j += ",\"mFal\":" + String(d.maxFallos) + ",\"tAp\":" + String(d.tApagado) + ",\"tGr\":" + String(d.tGracia) + "}";
+    j += ",\"mFal\":" + String(d.maxFallos) + ",\"tAp\":" + String(d.tApagado) + ",\"tGr\":" + String(d.tGracia) + ",\"pos\":" + String(pos[i]) + "}";
     mandarTrozo(j);
   }
   j += "]";
@@ -147,6 +149,10 @@ void handleAccion() {
       pausaDesde[i] = millis(); pausaMs[i] = min * 60000UL;
       anadirLog(dispositivos[i].nombre, min ? "⏸️ En pausa " + String(min) + " min" : String("▶️ Reanudado"));
     }
+  } else if (a == "porip" || a == "orden") {      // cómo se enseñan los aparatos
+    if (a == "porip") ordenPorIP = server.arg("v") == "1";
+    else if (!ponerOrden(server.arg("v"))) { server.send(400, "text/plain", "Orden no valido"); return; }
+    if (!guardarOrdenNVS()) { server.send(500, "text/plain", "No se ha podido guardar"); return; }
   } else { server.send(400, "text/plain", "Orden desconocida"); return; }
   server.send(200, "application/json", "{\"ok\":true}");
 }
@@ -395,10 +401,11 @@ void handleEstado() {
   String j = "{\"uptime\":\"" + formatUptime(millis()) + "\",\"ver\":\"" VERSION_WD "\",\"ip\":\"" + WiFi.localIP().toString() + "\"";
   j.reserve(1800);
   j += ",\"ssid\":\"" + jsonEscape(WiFi.SSID()) + "\",\"rssi\":" + String(WiFi.RSSI()) + ",\"canal\":" + String(WiFi.channel());
-  j += ",\"red\":" + String(estadoRed) + ",\"clave1234\":" + String(cfgWebPass == "1234" ? "true" : "false");
+  j += ",\"porip\":" + String(ordenPorIP ? "true" : "false") + ",\"red\":" + String(estadoRed) + ",\"clave1234\":" + String(cfgWebPass == "1234" ? "true" : "false");
   j += ",\"pausa\":" + String(restanS(pausaTodoDesde, pausaTodoMs)) + ",\"arranque\":" + String(restanS(0, ESPERA_ARRANQUE_MS)) + ",\"aps\":[";
   bool primero = true;
-  for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
+  for (int k = 0; k < MAX_DISPOSITIVOS; k++) {
+    int i = ordenVista[k];                       // en el orden que ha colocado el usuario
     const Dispositivo& d = dispositivos[i];
     if (d.nombre.length() == 0 && d.ip.length() == 0) continue;
     const char* est = esperandoReencender[i] ? "apagado" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
@@ -532,6 +539,8 @@ void handleExportNVS() {
   json += "    \"gw\": \""       + jsonEscape(cfgGW)      + "\",\n";
   json += "    \"sn\": \""       + jsonEscape(cfgSN)      + "\",\n";
   json += "    \"dns\": \""      + jsonEscape(cfgDNS)     + "\",\n";
+  json += "    \"porip\": "      + String(ordenPorIP ? "true" : "false") + ",\n";
+  json += "    \"orden\": \""    + ordenTexto() + "\",\n";
   json += "    \"tgactivo\": "   + String(cfgTgActivo ? "true" : "false") + ",\n";
   json += "    \"tgtoken\": \""  + jsonEscape(cfgTgToken) + "\",\n";
   json += "    \"tgchat\": \""   + jsonEscape(cfgTgChat) + "\",\n";
@@ -686,6 +695,8 @@ static bool aplicarImportJSON(const String& json) {
   if (jsonStr(cfg, "dns", v) && tmp.fromString(v))  cfgDNS = v;
   bool tg;
   if (jsonBool(cfg, "tgactivo", tg)) cfgTgActivo = tg;
+  if (jsonBool(cfg, "porip", tg)) ordenPorIP = tg;
+  if (jsonStr(cfg, "orden", v) && ponerOrden(v)) guardarOrdenNVS();
   if (jsonStr(cfg, "tgtoken", v)) cfgTgToken = limpiarTexto(v);
   if (jsonStr(cfg, "tgchat", v))  cfgTgChat  = limpiarTexto(v);
   if (jsonLong(cfg, "intervalo", n)) cfgIntervalo = constrain((int)n, 5, 300);

@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v2.1"
+#define VERSION_WD      "v2.2"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -199,6 +199,8 @@ extern unsigned long   pausaDesde[MAX_DISPOSITIVOS], pausaMs[MAX_DISPOSITIVOS]; 
 extern unsigned long   pausaTodoDesde, pausaTodoMs;                               // pausa de todos
 extern uint16_t        reiniciosTotales[MAX_DISPOSITIVOS];  // de siempre (se guarda en la flash)
 extern uint32_t        fechaReinicio[MAX_DISPOSITIVOS];     // fecha del último (0 = ninguno)
+extern uint8_t         ordenVista[MAX_DISPOSITIVOS];        // en qué orden se enseñan (solo es la vista: cada aparato sigue en su hueco)
+extern bool            ordenPorIP;                          // casilla «Ordenar por IP» del panel
 extern volatile uint8_t estadoRed;                          // EstadoRed
 extern volatile unsigned long ultimoSinRed;                  // última vez sin WiFi o sin router
 extern volatile bool   escaneando;                          // buscando redes WiFi ahora mismo
@@ -295,6 +297,9 @@ bool enviarTelegram(const String& texto, String& error);
 void guardarPendientesNVS();             // qué aparatos están apagados AHORA (por si se va la luz)
 void cargarPendientesNVS();
 void guardarContadoresNVS();
+bool ponerOrden(const String& lista);    // "3,0,1,2..." → ordenVista
+String ordenTexto();
+bool guardarOrdenNVS();
 void actuarSobreDispositivo(int idx, const String& motivo);
 void anadirLog(const String& dispositivo, const String& evento);
 String macToString(const uint8_t* mac);

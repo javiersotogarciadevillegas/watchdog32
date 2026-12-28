@@ -33,6 +33,8 @@ unsigned long  pausaDesde[MAX_DISPOSITIVOS], pausaMs[MAX_DISPOSITIVOS];
 unsigned long  pausaTodoDesde = 0, pausaTodoMs = 0;
 uint16_t       reiniciosTotales[MAX_DISPOSITIVOS];
 uint32_t       fechaReinicio[MAX_DISPOSITIVOS];
+uint8_t        ordenVista[MAX_DISPOSITIVOS];
+bool           ordenPorIP = false;
 volatile uint8_t estadoRed = RED_BIEN;
 volatile bool  otaEnCurso = false, escaneando = false;
 volatile unsigned long ultimoEscaneo = 0;
@@ -99,6 +101,7 @@ void inicializarDispositivosPorDefecto() {
     dispositivos[i].tipo       = TIPO_WEB;
     dispositivos[i].puerto     = 80;
     ultimoResultado[i]         = R_SIN_MIRAR;
+    ordenVista[i]              = i;
 
     // Estado RAM
     fallosActuales[i]       = 0;

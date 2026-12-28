@@ -19,6 +19,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v2.2:** casilla **Ordenar por IP** en el panel. En 📡 Aparatos se colocan a mano (arrastrando ☰ o con ▲ ▼) o todos por IP con un botón.
+
 ## Cómo funciona
 
 1. Cada 30 s (configurable) comprueba cada aparato: página `http://IP:puerto/status`, ping o puerto. Si falla, espera 1,5 s y repite.
@@ -59,7 +61,7 @@ Cuando consigue conectar al router, apaga su WiFi de rescate.
 
 **Desde el IDE:** Herramientas → Puerto → `watchdog32 at 192.168.1.250`. La contraseña es la de la web.
 
-⚠️ El programa ocupa el 96 % del sitio que da la partición normal: antes de añadir cosas grandes, mira lo que dice el IDE al compilar.
+⚠️ El programa ocupa el 97 % del sitio que da la partición normal: antes de añadir cosas grandes, mira lo que dice el IDE al compilar.
 
 ## Hardware
 
