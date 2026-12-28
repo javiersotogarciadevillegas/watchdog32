@@ -20,6 +20,26 @@ bool           enGracia[MAX_DISPOSITIVOS];
 bool           esperandoReencender[MAX_DISPOSITIVOS];
 unsigned long  tiempoApagado[MAX_DISPOSITIVOS];
 uint8_t        reiniciosSeguidos[MAX_DISPOSITIVOS];
+uint16_t       tApagadoReal[MAX_DISPOSITIVOS];
+bool           rfUsada[MAX_DISPOSITIVOS];
+bool           estabaVivo[MAX_DISPOSITIVOS];
+int8_t         ultimoResultado[MAX_DISPOSITIVOS];
+uint16_t       latenciaMs[MAX_DISPOSITIVOS];
+uint32_t       totalMiradas[MAX_DISPOSITIVOS], totalOK[MAX_DISPOSITIVOS];
+uint8_t        confirmado[MAX_DISPOSITIVOS];
+uint8_t        reenviosOn[MAX_DISPOSITIVOS];
+volatile bool  pedirReinicio[MAX_DISPOSITIVOS];
+unsigned long  pausaDesde[MAX_DISPOSITIVOS], pausaMs[MAX_DISPOSITIVOS];
+unsigned long  pausaTodoDesde = 0, pausaTodoMs = 0;
+uint16_t       reiniciosTotales[MAX_DISPOSITIVOS];
+uint32_t       fechaReinicio[MAX_DISPOSITIVOS];
+volatile uint8_t estadoRed = RED_BIEN;
+volatile bool  otaEnCurso = false, escaneando = false;
+volatile unsigned long ultimoEscaneo = 0;
+volatile unsigned long ultimoSinRed = 0;
+
+String         cfgTgToken, cfgTgChat;
+bool           cfgTgActivo = false;
 
 // Configuración global
 String         cfgSSID      = DEF_SSID;
@@ -40,17 +60,22 @@ int            wifiPref = 0;
 SemaphoreHandle_t watchdogMutex = NULL;
 // ✅ MUTEX del log — anadirLog() se llama desde los dos núcleos
 SemaphoreHandle_t logMutex = NULL;
+// Una orden a los enchufes cada vez (la web y la vigilancia pueden coincidir)
+static SemaphoreHandle_t ordenMutex = NULL;
 
 // Handle de la tarea de ping en Core 1
 TaskHandle_t TareaPing = NULL;
 
 // ============================================================
-// CALLBACK ESP-NOW — confirmación de envío
-// Compatible con ESP32 core 3.3.6 (firma actualizada)
+// CONFIRMACIONES DE LOS ENCHUFES (ACK)
+// Al hacer una orden, el receptor contesta a todos: 0xAC, ID, estado, 0
 // ============================================================
-void OnDataSent(const wifi_tx_info_t* info, esp_now_send_status_t status) {
-  Serial.printf("📡 ESP-NOW enviado — %s\n",
-    status == ESP_NOW_SEND_SUCCESS ? "✅ OK" : "❌ FALLO");
+static volatile uint8_t  ackId = 0, ackEstado = 0;
+static volatile bool     ackLlego = false;
+
+void OnDataRecv(const esp_now_recv_info_t* info, const uint8_t* datos, int len) {
+  if (len != (int)sizeof(struct_ack) || datos[0] != 0xAC || datos[1] == 0 || datos[3] != 0) return;
+  if (datos[1] == ackId && datos[2] == ackEstado) ackLlego = true;
 }
 
 // ============================================================
@@ -62,7 +87,7 @@ void inicializarDispositivosPorDefecto() {
     dispositivos[i].ip         = "";
     for (int j = 0; j < 6; j++) dispositivos[i].mac[j] = 0;
     dispositivos[i].numBoton   = 1;     // botón 1 por defecto
-    dispositivos[i].estadoESP  = false; // OFF por defecto
+    dispositivos[i].estadoESP  = true; // relé ON con el aparato funcionando
     dispositivos[i].codigoRF   = 0;
     dispositivos[i].usarESPNOW = false;
     dispositivos[i].usarRF     = false;
@@ -70,6 +95,10 @@ void inicializarDispositivosPorDefecto() {
     dispositivos[i].maxFallos  = DEF_MAX_FALLOS;
     dispositivos[i].tApagado   = DEF_T_APAGADO;
     dispositivos[i].tGracia    = DEF_T_GRACIA;
+    dispositivos[i].codigoRFon = 0;
+    dispositivos[i].tipo       = TIPO_WEB;
+    dispositivos[i].puerto     = 80;
+    ultimoResultado[i]         = R_SIN_MIRAR;
 
     // Estado RAM
     fallosActuales[i]       = 0;
@@ -95,7 +124,7 @@ void iniciarESPNOW() {
     Serial.println("❌ Error iniciando ESP-NOW");
     return;
   }
-  esp_now_register_send_cb(OnDataSent);
+  esp_now_register_recv_cb(OnDataRecv);
   Serial.println("✅ ESP-NOW iniciado");
 }
 
@@ -125,59 +154,132 @@ bool enviarESPNOW(int controlValue) {
   return esp_now_send(broadcast, (uint8_t*)&msg, sizeof(msg)) == ESP_OK;
 }
 
+// Manda la orden 3 veces seguidas y espera la confirmación; si no llega, repite
+// (hasta 3 rondas). Repetir no hace daño: la orden dice ENCENDER o APAGAR, no «cambia».
+bool enviarESPNOWseguro(int controlValue, bool* confirma) {
+  *confirma = false;
+  xSemaphoreTake(ordenMutex, portMAX_DELAY);
+  ackLlego  = false;
+  ackId     = (controlValue + 1) / 2;
+  ackEstado = controlValue % 2;
+  bool enviado = false;
+  for (int ronda = 0; ronda < 3 && !ackLlego; ronda++) {
+    for (int c = 0; c < 3; c++) { enviado |= enviarESPNOW(controlValue); delay(30); }
+    for (int t = 0; t < 70 && !ackLlego; t++) delay(10);
+  }
+  *confirma = ackLlego;
+  ackId = 0;
+  xSemaphoreGive(ordenMutex);
+  return enviado;
+}
+
+void enviarRF(uint32_t codigo) {
+  xSemaphoreTake(ordenMutex, portMAX_DELAY);
+  rf.send(codigo, 24);
+  xSemaphoreGive(ordenMutex);
+}
+
+// ============================================================
+// ORDEN AL ENCHUFE — alimentar=true da corriente, false la corta.
+// Devuelve true si el enchufe ha confirmado por ESP-NOW.
+// ============================================================
+bool ordenEnchufe(int idx, const Dispositivo& d, bool alimentar, bool conRF) {
+  bool conf = false;
+  for (int k = 0; k < 100 && escaneando; k++) delay(100);   // buscando redes: la radio está en otro canal
+  if (d.usarESPNOW) {
+    bool on = alimentar ? d.estadoESP : !d.estadoESP;
+    int cv = (d.numBoton * 2) - (on ? 1 : 0);
+    enviarESPNOWseguro(cv, &conf);
+    confirmado[idx] = conf ? 1 : 2;
+    Serial.printf("📡 %s: B%d→%s (%d) %s\n", d.nombre.c_str(), d.numBoton, on ? "ON" : "OFF", cv,
+                  conf ? "CONFIRMADO por el enchufe" : "sin confirmación");
+  }
+  if (conRF && d.codigoRF) {
+    bool unSoloCodigo = d.codigoRFon == 0 || d.codigoRFon == d.codigoRF;
+    // Con un solo código la RF «cambia» el estado: si el enchufe ya ha confirmado el
+    // corte por ESP-NOW, mandarla lo volvería a encender. Entonces no se usa.
+    if (!alimentar && conf && unSoloCodigo) rfUsada[idx] = false;
+    else enviarRF(alimentar && !unSoloCodigo ? d.codigoRFon : d.codigoRF);
+  }
+  return conf;
+}
+
 // ============================================================
 // REVISAR TEMPORIZADORES — reencendido tras apagado y fin de gracia
-// Se llama cada TICK_TAREA_MS desde la tarea de Core 1 (y también
-// entre ping y ping), así T.Apagado y T.Gracia se cumplen con
-// precisión aunque el intervalo de ping sea de 30 s o más.
+// Se llama cada TICK_TAREA_MS desde la tarea de vigilancia (y también
+// entre comprobación y comprobación), así los tiempos se cumplen
+// aunque el intervalo sea de 30 s o más.
 // ============================================================
 void revisarTemporizadores() {
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
-    bool reencender = false, finGracia = false;
+    bool reencender = false, finGracia = false, repetirOn = false;
     Dispositivo d;
 
     if (xSemaphoreTake(watchdogMutex, pdMS_TO_TICKS(100)) != pdTRUE) continue;
-    if (esperandoReencender[i] &&
-        millis() - tiempoApagado[i] >= (unsigned long)dispositivos[i].tApagado * 1000UL) {
+    if (esperandoReencender[i]) {
+      reencender = millis() - tiempoApagado[i] >= tApagadoReal[i] * 1000UL;
+    } else if (enGracia[i]) {
+      unsigned long t = millis() - tiempoReinicio[i];
+      finGracia = t >= dispositivos[i].tGracia * 1000UL;
+      if (finGracia) enGracia[i] = false;
+      // El enchufe no confirmó que ha dado corriente: se le repite a los 5, 10 y 15 s
+      else if (dispositivos[i].usarESPNOW && confirmado[i] == 2 && reenviosOn[i] < 3 && t >= (reenviosOn[i] + 1) * 5000UL) {
+        reenviosOn[i]++;
+        repetirOn = true;
+      }
+    }
+    if (reencender || finGracia || repetirOn) d = dispositivos[i]; // copia para usar fuera del mutex
+    xSemaphoreGive(watchdogMutex);
+
+    if (reencender) {
+      // Si estaba vivo al apagarlo (botón «Reiniciar») y SIGUE contestando, el enchufe no ha cortado
+      bool noCorto = estabaVivo[i] && WiFi.status() == WL_CONNECTED && pingICMP(d.ip, 2);
+      estabaVivo[i] = false;
+      bool unSoloCodigo = d.codigoRFon == 0 || d.codigoRFon == d.codigoRF;
+      // ...y con un solo código de RF, mandarlo otra vez lo apagaría: mejor no
+      bool conf = ordenEnchufe(i, d, true, rfUsada[i] && !(noCorto && unSoloCodigo));
+
+      xSemaphoreTake(watchdogMutex, portMAX_DELAY);
       esperandoReencender[i] = false;
       enGracia[i]            = true;
       tiempoReinicio[i]      = millis();
       fallosActuales[i]      = 0;
-      reencender = true;
-    } else if (enGracia[i] &&
-        millis() - tiempoReinicio[i] >= (unsigned long)dispositivos[i].tGracia * 1000UL) {
-      enGracia[i] = false;
-      finGracia = true;
+      reenviosOn[i]          = 0;
+      xSemaphoreGive(watchdogMutex);
+      guardarPendientesNVS();
+
+      if (noCorto) {
+        anadirLog(d.nombre, "❗ Seguía encendido: el enchufe NO ha cortado la corriente. Revisa el nº de botón, el código y el canal");
+        avisar("❗ " + d.nombre + ": el enchufe no ha cortado la corriente. Revisa su configuración.");
+      } else {
+        anadirLog(d.nombre, "🔛 Corriente devuelta tras " + String(tApagadoReal[i]) + " s" + (conf ? " (confirmado por el enchufe)" : ""));
+      }
     }
-    if (reencender || finGracia) d = dispositivos[i]; // copia para usar fuera del mutex
+
+    if (repetirOn) ordenEnchufe(i, d, true, false);
+    if (finGracia) Serial.printf("✅ %s — fin de gracia, vigilancia reanudada\n", d.nombre.c_str());
+  }
+}
+
+// Botón «Reiniciar» de la web: se hace aquí, en la tarea de vigilancia
+static void atenderPeticiones() {
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
+    if (!pedirReinicio[i]) continue;
+    pedirReinicio[i] = false;
+    if (esperandoReencender[i]) continue;
+    xSemaphoreTake(watchdogMutex, portMAX_DELAY);
+    Dispositivo d = dispositivos[i];
+    enGracia[i] = false;
+    reiniciosSeguidos[i] = 0;
     xSemaphoreGive(watchdogMutex);
-
-    if (reencender) {
-      Serial.printf("🔛 Reencendiendo %s...\n", d.nombre.c_str());
-      // ✅ REENCENDER: enviamos el estado NORMAL (alimentación ON)
-      if (d.usarESPNOW) {
-        int cv = (d.numBoton * 2) - (d.estadoESP ? 1 : 0);
-        bool ok = enviarESPNOW(cv);
-        Serial.printf("📡 ESP-NOW BROADCAST REENCENDER B%d→%s (controlValue=%d): %s\n",
-          d.numBoton, d.estadoESP ? "ON" : "OFF", cv, ok ? "enviado" : "error");
-      }
-      // Reencender por RF
-      if (d.usarRF && d.codigoRF != 0) {
-        rf.send(d.codigoRF, 24);
-      }
-      anadirLog(d.nombre, "🔛 Reencendido tras " + String(d.tApagado) + "s");
-    }
-
-    if (finGracia) {
-      Serial.printf("✅ %s — fin gracia, vigilancia reanudada\n", d.nombre.c_str());
-      anadirLog(d.nombre, "✅ Fin de gracia — vigilancia reanudada");
-    }
+    estabaVivo[i] = d.ip.length() && WiFi.status() == WL_CONNECTED && pingICMP(d.ip, 2);
+    actuarSobreDispositivo(i, "pedido desde la web");
   }
 }
 
 // ============================================================
-// TAREA CORE 1 — ciclo de ping + lógica de reencendido/gracia
-// Corre en Core 1 para no bloquear el servidor web (Core 0)
+// TAREA DE VIGILANCIA — comprobaciones + reencendido/gracia
+// Es una tarea aparte para no bloquear el servidor web, que va en loop()
 // La reconexión WiFi la hace solo chequearCambioWiFi() en loop()
 // ============================================================
 void TareaPingCodigo(void* pvParameters) {
@@ -187,6 +289,9 @@ void TareaPingCodigo(void* pvParameters) {
 
   for (;;) {
     esp_task_wdt_reset();
+
+    if (otaEnCurso) { vTaskDelay(pdMS_TO_TICKS(TICK_TAREA_MS)); continue; }  // grabando programa
+    atenderPeticiones();
 
     // Ciclo de ping cada cfgIntervalo segundos
     if (WiFi.status() == WL_CONNECTED &&
@@ -226,14 +331,13 @@ void iniciarOTA() {
   ArduinoOTA.setPassword(cfgWebPass.c_str());
   ArduinoOTA.onStart([]() {
     Serial.println("⬆️ OTA: actualización iniciada");
-    if (TareaPing) vTaskSuspend(TareaPing);   // no actuar sobre enchufes mientras tanto
-    esp_task_wdt_delete(NULL);                // la subida puede tardar
+    otaEnCurso = true;                        // no actuar sobre enchufes mientras tanto
   });
+  ArduinoOTA.onProgress([](unsigned int, unsigned int) { esp_task_wdt_reset(); });
   ArduinoOTA.onEnd([]()   { Serial.println("✅ OTA: terminada, reiniciando"); });
   ArduinoOTA.onError([](ota_error_t e) {
     Serial.printf("❌ OTA error %u\n", e);
-    if (TareaPing) vTaskResume(TareaPing);
-    esp_task_wdt_add(NULL);
+    otaEnCurso = false;
   });
   ArduinoOTA.begin();
   Serial.println("✅ OTA lista — host: " OTA_HOSTNAME);
@@ -242,10 +346,23 @@ void iniciarOTA() {
 // ============================================================
 // SETUP
 // ============================================================
+static const char* motivoArranque() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:  return "encendido (o corte de luz)";
+    case ESP_RST_SW:       return "reinicio pedido por el programa";
+    case ESP_RST_PANIC:    return "💥 fallo del programa";
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "⏱️ el programa se había bloqueado";
+    case ESP_RST_BROWNOUT: return "⚡ bajada de tensión (fuente o cable)";
+    default:               return "otro";
+  }
+}
+
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);   // el Telegram de prueba (conexión segura) necesita más pila
+
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.println("\n🐕 WATCHDOG ESP32 — Arrancando...");
+  Serial.println("\n🐕 WATCHDOG ESP32 " VERSION_WD " — Arrancando...");
 
   // 1. LED de estado
   pinMode(LED_PIN, OUTPUT);
@@ -254,7 +371,8 @@ void setup() {
   // 2. Crear mutex ANTES de nada (el log y las tareas los usan)
   watchdogMutex = xSemaphoreCreateMutex();
   logMutex      = xSemaphoreCreateMutex();
-  if (watchdogMutex == NULL || logMutex == NULL) {
+  ordenMutex    = xSemaphoreCreateMutex();
+  if (watchdogMutex == NULL || logMutex == NULL || ordenMutex == NULL) {
     Serial.println("❌ Error creando mutex — reiniciando");
     delay(1000); ESP.restart();
   }
@@ -273,6 +391,10 @@ void setup() {
   // 6. Cargar NVS
   cargarTodoNVS();
   Serial.println("✅ NVS cargado");
+
+  // Registro guardado, contadores y aparatos que se quedaron apagados
+  iniciarRegistro();
+  cargarPendientesNVS();
 
   // 7. Conectar WiFi — multi-red
   conectarWiFiMultiRed();
@@ -299,30 +421,32 @@ void setup() {
     }
   }
 
-  // 12. Iniciar servidor web en Core 0 (loop) y OTA
+  // 12. Iniciar servidor web y OTA
   iniciarServidorWeb();
   Serial.println("✅ Servidor web en http://" + WiFi.localIP().toString());
   iniciarOTA();
 
-  // 13. Lanzar tarea de ping en Core 1
+  // 13. Lanzar la tarea de vigilancia
   xTaskCreatePinnedToCore(
     TareaPingCodigo,  // función
     "TareaPing",      // nombre
-    8192,             // stack (8KB suficiente para HTTP)
+    10240,            // stack (HTTP + escribir el registro en la flash)
     NULL,             // parámetros
     1,                // prioridad
     &TareaPing,       // handle
     1                 // Core 1
   );
-  Serial.println("✅ Tarea ping lanzada en Core 1");
+  Serial.println("✅ Tarea de vigilancia lanzada");
 
-  anadirLog("SISTEMA", "Watchdog arrancado — IP: " + WiFi.localIP().toString());
+  iniciarAvisos();
+  anadirLog("SISTEMA", "Watchdog " VERSION_WD " arrancado: " + String(motivoArranque()) + ". IP: " + WiFi.localIP().toString() + ", canal " + String(WiFi.channel()));
+  avisar("🐕 Watchdog en marcha: " + String(motivoArranque()));
   digitalWrite(LED_PIN, LOW);
   Serial.println("--- SISTEMA LISTO ---");
 }
 
 // ============================================================
-// LOOP — Core 0: SOLO servidor web, siempre responsivo
+// LOOP — servidor web, OTA y WiFi
 // ============================================================
 void loop() {
   esp_task_wdt_reset();

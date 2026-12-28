@@ -2,15 +2,29 @@
 
 Vigilante de red autónomo. Su misión es comprobar que tus dispositivos (cámaras, pantallas, tableros...) siguen vivos y, si no lo están, reiniciarlos cortando y devolviendo la corriente al enchufe que los alimenta.
 
+## 🆕 Versión 2.0 (28/12/2026)
+
+- **No se deja engañar:** repite cada comprobación, hace ping, mira si el router contesta y lo vuelve a comprobar justo antes de cortar la corriente.
+- **Si falla la red, no reinicia nada.** Si caen varios aparatos a la vez, espera 10 minutos y luego va de uno en uno.
+- **El enchufe confirma** (receptores v2.3 o más nuevos). Si no confirma, repite la orden.
+- **Nunca deja un aparato apagado:** si se va la luz a mitad de un reinicio, al volver le devuelve la corriente.
+- **⬆️ Actualizar desde el navegador** (`/update`). Rechaza el programa de una cámara.
+- **Panel nuevo** con botones 🔄 Reiniciar y ⏸️ Pausar, y cuadros de texto más anchos.
+- **✈️ Avisos por Telegram** (opcional) y registro que se conserva al reiniciar (unos 750 sucesos, se puede descargar).
+- Se puede vigilar por página web, por ping o por puerto, y poner un código RF distinto para encender.
+
+La configuración de la versión anterior se conserva, y las copias `.json` antiguas se pueden importar.
+
 ## Cómo funciona
 
-1. Cada X segundos (30 por defecto) hace una petición HTTP a `http://IP/status` de cada dispositivo de la lista. Cualquier respuesta cuenta como "vivo".
-2. Si no responde, suma un fallo. Al llegar a N fallos seguidos (3 por defecto) **actúa**: envía por **ESP-NOW** (broadcast) y/o **RF 433 MHz** la orden de apagar el relé.
-3. Espera los segundos de apagado configurados (**T.Ap**) y envía la orden de encender.
-4. Entra en **período de gracia** (**T.Gr**): no vigila ese dispositivo hasta que haya tenido tiempo de arrancar.
-5. Si tras **3 reinicios seguidos** el dispositivo sigue sin responder, espera **30 minutos** antes de volver a intentarlo (para no estar cortando la corriente sin parar).
+1. Cada 30 s (configurable) comprueba cada aparato: página `http://IP:puerto/status`, ping o puerto. Si falla, espera 1,5 s y repite.
+2. Con 3 fallos seguidos (configurable) **actúa**. Si contesta al ping pero no su página, le da el doble de margen.
+3. Manda APAGAR por **ESP-NOW** y/o **RF 433 MHz**, espera los segundos de apagado (el 2.º intento, el doble; el 3.º, el triple) y manda ENCENDER.
+4. No lo vigila mientras arranca (60 s de fábrica).
+5. Tras **3 reinicios** sin éxito descansa 30 min, 1 h, 2 h... hasta 6 h.
+6. No reinicia nada los 2 primeros minutos tras encenderse o tras recuperar la red.
 
-Todo se configura desde su página web (usuario `admin`). Hay un log con hora real (NTP) de los reinicios y recuperaciones.
+Todo se configura desde su página web (usuario `admin`).
 
 ## Primera instalación
 
@@ -33,10 +47,15 @@ Si cambias la contraseña del router, las redes guardadas en el ESP32 dejan de f
 
 Cuando consigue conectar al router, apaga su WiFi de rescate.
 
-## Actualizar por WiFi (OTA)
+## Actualizar por WiFi
 
-Con el Watchdog encendido y en la misma red, en el IDE de Arduino:
-**Herramientas → Puerto → `watchdog32 at 192.168.1.250`**. La contraseña es la misma que la de la web.
+**Desde el navegador (desde la v2.0):**
+1. En el IDE de Arduino: **Programa → Exportar binario compilado**.
+2. Abre `http://192.168.1.250/update`, elige el fichero que acaba en `watchdog32.ino.bin` (ni `bootloader`, ni `partitions`, ni `merged`) y pulsa **Actualizar**.
+
+**Desde el IDE:** Herramientas → Puerto → `watchdog32 at 192.168.1.250`. La contraseña es la de la web.
+
+⚠️ El programa ocupa el 96 % del sitio que da la partición normal: antes de añadir cosas grandes, mira lo que dice el IDE al compilar.
 
 ## Hardware
 
@@ -45,8 +64,7 @@ Con el Watchdog encendido y en la misma red, en el IDE de Arduino:
 | GPIO 4 | Transmisor RF 433 MHz FS1000A |
 | GPIO 2 | LED de estado |
 
-- **Core 0**: servidor web y WiFi.
-- **Core 1**: ciclo de ping y temporizadores de apagado/gracia.
+- La web y la vigilancia son tareas separadas: la web responde aunque se esté comprobando un aparato.
 - **Watchdog hardware**: si el programa se cuelga más de 2 minutos, el ESP32 se reinicia solo.
 
 ## Backup
@@ -59,10 +77,14 @@ En **⚙️ CONFIG → BACKUP** puedes descargar `watchdog_config.json` con toda
 
 | Fichero | Qué contiene |
 |---|---|
-| `watchdog32.ino` | `setup()`, `loop()`, tarea de Core 1, ESP-NOW, OTA |
+| `watchdog32.ino` | `setup()`, `loop()`, tarea de vigilancia, órdenes a los enchufes, OTA |
 | `WatchdogWeb.h` | Configuración, estructuras y prototipos |
 | `WatchdogWeb.cpp` | Páginas web, backup e importación, WiFi multi-red |
-| `WatchdogPing.cpp` | Ping HTTP, decisión de reiniciar, log |
+| `WatchdogPaginas.h` | Páginas nuevas: panel, aparatos, actualizar y ayuda |
+| `WatchdogPing.cpp` | Comprobaciones, ciclo de vigilancia y registro |
+| `WatchdogDecision.h` | Las reglas: cuándo se corta la corriente y cuándo no |
+| `WatchdogRegistro.cpp/.h` | Registro en la flash |
+| `WatchdogAvisos.cpp` | Telegram |
 | `WatchdogNVS.cpp` | Guardar/cargar la configuración en la memoria flash (NVS) |
 | `watchdog_documentacion.html` | Documentación detallada |
 
@@ -70,3 +92,5 @@ En **⚙️ CONFIG → BACKUP** puedes descargar `watchdog_config.json` con toda
 
 - **ESP-NOW usa el mismo canal que el WiFi.** Si el Watchdog cambia a un router que está en otro canal, los enchufes pueden dejar de recibir las órdenes. Lo más fiable es que todos los routers guardados usen el mismo canal.
 - Mientras escanea redes WiFi (página 📶 WIFI) la web tarda un par de segundos en responder.
+- **Contraseñas de fábrica:** la web (`1234`) y la red de rescate (`watchdog32`) se ven en este repositorio, que es público. Cambia la de la web en ⚙️ Config.
+- Antes de grabar el programa de una cámara, pulsa **⏸️ Pausar** en el panel.

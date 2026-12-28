@@ -13,6 +13,9 @@ void cargarConfigNVS() {
   cfgSN        = prefs.getString("sn",        DEF_SN);
   cfgDNS       = prefs.getString("dns",       DEF_DNS);
   cfgIntervalo = constrain(prefs.getInt("intervalo", DEF_INTERVALO), 5, 300);
+  cfgTgToken   = prefs.getString("tgtoken", "");
+  cfgTgChat    = prefs.getString("tgchat", "");
+  cfgTgActivo  = prefs.getBool("tgon", false);
   prefs.end();
 
   Serial.println("✅ Config global NVS: SSID=" + cfgSSID + " IP=" + cfgIP);
@@ -28,7 +31,10 @@ void guardarConfigNVS() {
   }
   bool ok = true;
   ok &= prefs.putString("ssid",      cfgSSID)      > 0;
-  ok &= prefs.putString("pass",      cfgPass)       > 0;
+  prefs.putString("pass", cfgPass);   // puede estar vacía (red abierta)
+  prefs.putString("tgtoken", cfgTgToken);
+  prefs.putString("tgchat", cfgTgChat);
+  prefs.putBool("tgon", cfgTgActivo);
   ok &= prefs.putString("webpass",   cfgWebPass)    > 0;
   ok &= prefs.putString("ip",        cfgIP)         > 0;
   ok &= prefs.putString("gw",        cfgGW)         > 0;
@@ -44,6 +50,7 @@ void guardarConfigNVS() {
 // ============================================================
 // GUARDAR UN DISPOSITIVO — UNA SOLA CLAVE POR DISPOSITIVO
 // Formato: "nombre|ip|mac|numBoton|estadoESP|codigoRF|usarESP|usarRF|activo|maxFallos|tApagado|tGracia"
+// v2.0 añade al final "|codigoRFon|tipo|puerto" (lo guardado con versiones anteriores sigue valiendo)
 // Esto reduce de 11 claves a 1 — de 176 entradas a 16 en total
 // ============================================================
 void guardarDispositivoNVS(int idx) {
@@ -61,7 +68,10 @@ void guardarDispositivoNVS(int idx) {
   data +=       String(dispositivos[idx].activo     ? "1" : "0")     + "|";
   data +=       String(dispositivos[idx].maxFallos)                  + "|";
   data +=       String(dispositivos[idx].tApagado)                   + "|";
-  data +=       String(dispositivos[idx].tGracia);
+  data +=       String(dispositivos[idx].tGracia)                    + "|";
+  data +=       String(dispositivos[idx].codigoRFon)                 + "|";
+  data +=       String(dispositivos[idx].tipo)                       + "|";
+  data +=       String(dispositivos[idx].puerto);
 
   String key = "dev" + String(idx); // clave: dev0, dev1 ... dev15
 
@@ -108,10 +118,10 @@ void cargarDispositivoNVS(int idx) {
   if (data.length() == 0) return; // sin datos guardados — mantener defaults
 
   // Deserializar — separar por |
-  String campos[12];
+  String campos[15];
   int campo = 0;
   int start = 0;
-  for (int i = 0; i <= (int)data.length() && campo < 12; i++) {
+  for (int i = 0; i <= (int)data.length() && campo < 15; i++) {
     if (i == (int)data.length() || data[i] == '|') {
       campos[campo++] = data.substring(start, i);
       start = i + 1;
@@ -135,6 +145,61 @@ void cargarDispositivoNVS(int idx) {
   dispositivos[idx].maxFallos = (uint8_t) constrain((int)campos[9].toInt(),  1, MAX_FALLOS_LIM);
   dispositivos[idx].tApagado  = (uint8_t) constrain((int)campos[10].toInt(), 1, MAX_T_APAGADO);
   dispositivos[idx].tGracia   = (uint16_t)constrain((int)campos[11].toInt(), MIN_T_GRACIA, MAX_T_GRACIA);
+  // Huecos vacíos: con los valores de fábrica de ahora (antes el relé salía en OFF)
+  if (dispositivos[idx].nombre.length() == 0 && dispositivos[idx].ip.length() == 0) {
+    dispositivos[idx].estadoESP = true;
+    dispositivos[idx].tGracia   = DEF_T_GRACIA;
+  }
+  if (campo >= 15) {   // campos nuevos de la v2.0
+    dispositivos[idx].codigoRFon = (uint32_t)campos[12].toInt();
+    dispositivos[idx].tipo       = (uint8_t) constrain((int)campos[13].toInt(), 0, 2);
+    dispositivos[idx].puerto     = (uint16_t)constrain((int)campos[14].toInt(), 1, 65535);
+  }
+}
+
+// ============================================================
+// APARATOS APAGADOS AHORA MISMO Y CONTADORES
+// Si se va la luz (o se graba el programa) justo mientras un aparato está
+// apagado, al volver el Watchdog lo sabe y le devuelve la corriente.
+// Usan su propio Preferences porque se llaman desde la tarea de vigilancia.
+// ============================================================
+void guardarPendientesNVS() {
+  uint32_t m = 0, r = 0;
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
+    if (!esperandoReencender[i]) continue;
+    m |= 1UL << i;
+    if (rfUsada[i]) r |= 1UL << i;
+  }
+  Preferences p;
+  if (!p.begin("wdestado", false)) return;
+  p.putUInt("pend", m);
+  p.putUInt("pendrf", r);
+  p.end();
+}
+
+void guardarContadoresNVS() {
+  Preferences p;
+  if (!p.begin("wdestado", false)) return;
+  p.putBytes("tot", reiniciosTotales, sizeof(reiniciosTotales));
+  p.putBytes("fecha", fechaReinicio, sizeof(fechaReinicio));
+  p.end();
+}
+
+void cargarPendientesNVS() {
+  Preferences p;
+  if (!p.begin("wdestado", true)) return;   // la primera vez no existe
+  uint32_t m = p.getUInt("pend", 0), r = p.getUInt("pendrf", 0);
+  if (p.getBytesLength("tot") == sizeof(reiniciosTotales)) p.getBytes("tot", reiniciosTotales, sizeof(reiniciosTotales));
+  if (p.getBytesLength("fecha") == sizeof(fechaReinicio))  p.getBytes("fecha", fechaReinicio, sizeof(fechaReinicio));
+  p.end();
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
+    if (!(m & (1UL << i))) continue;
+    esperandoReencender[i] = true;
+    rfUsada[i]      = r & (1UL << i);
+    tiempoApagado[i] = millis();
+    tApagadoReal[i]  = 3;                   // casi enseguida
+    anadirLog(dispositivos[i].nombre, "⚡ Estaba apagado cuando el Watchdog se reinició: se le devuelve la corriente");
+  }
 }
 
 // ============================================================

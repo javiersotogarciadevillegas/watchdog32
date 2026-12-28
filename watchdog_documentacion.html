@@ -283,6 +283,23 @@
     <span class="badge badge-yellow">Servidor web propio</span>
   </div>
 
+  <!-- NOVEDADES v2.0 -->
+  <div class="section" id="v2">
+    <h2>🆕 Versión 2.0 (28/12/2026)</h2>
+    <p><b>Si algo de más abajo no coincide con esto, manda esto.</b> El resto describe la versión 1.</p>
+    <table><thead><tr><th>Novedad</th><th>Qué hace</th></tr></thead><tbody>
+    <tr><td>Doble comprobación</td><td>Si no contesta, espera 1,5 s, repite y hace ping. Antes de cortar la corriente lo comprueba una vez más.</td></tr>
+    <tr><td>¿Es la red?</td><td>Sin router no reinicia nada. Si caen varios a la vez, espera 10 min y luego va de uno en uno.</td></tr>
+    <tr><td>Medio colgado</td><td>Si contesta al ping pero no su página, le da el doble de margen.</td></tr>
+    <tr><td>Confirmación</td><td>El enchufe (receptor v2.3 o más nuevo) contesta que ha obedecido. Si no, se repite la orden.</td></tr>
+    <tr><td>Corte de luz</td><td>Si el Watchdog se apaga a mitad de un reinicio, al volver devuelve la corriente al aparato.</td></tr>
+    <tr><td>Tiempo apagado</td><td>El 2.º intento dura el doble y el 3.º el triple. Después, pausas de 30 min, 1 h, 2 h... hasta 6 h.</td></tr>
+    <tr><td>RF con dos códigos</td><td>Un código para apagar y otro para encender. Con 0 usa el mismo para las dos cosas.</td></tr>
+    <tr><td>Páginas nuevas</td><td><code>/</code> panel con Reiniciar y Pausar, <code>/dispositivos</code>, <code>/update</code> para grabar el programa desde el navegador y <code>/log.txt</code> con el registro completo.</td></tr>
+    <tr><td>Telegram</td><td>Avisa al reiniciar algo, cuando se recupera y cuando no hay manera. Se activa en ⚙️ Config.</td></tr>
+    </tbody></table>
+  </div>
+
   <!-- ÍNDICE -->
   <div class="toc">
     <h3>📋 Índice</h3>

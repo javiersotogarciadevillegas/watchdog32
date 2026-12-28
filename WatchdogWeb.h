@@ -9,6 +9,12 @@
 #include <HTTPClient.h>
 #include <RCSwitch.h>
 #include <time.h>
+#include "WatchdogDecision.h"
+
+#define VERSION_WD      "v2.0"
+#define FECHA_WD        "28/12/2026"
+// Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
+#define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
 
 // ============================================================
 // CONFIGURACIÓN HARDWARE
@@ -16,7 +22,7 @@
 #define RF_TX_PIN       4       // GPIO4 — FS1000A transmisor RF 433MHz
 #define LED_PIN         2       // GPIO2 — LED interno ESP32
 #define MAX_DISPOSITIVOS 16     // Máximo de dispositivos vigilados
-#define MAX_LOG         30      // Máximo de entradas en el log
+#define MAX_LOG         60      // Entradas del registro en pantalla (en la flash se guardan muchas más)
 
 // ============================================================
 // CLAVES PRIVADAS — van en secrets.h, que NO se sube a GitHub
@@ -46,7 +52,7 @@
 #define DEF_INTERVALO   30      // segundos entre pings globales
 #define DEF_MAX_FALLOS  3       // fallos consecutivos antes de actuar
 #define DEF_T_APAGADO   5       // segundos con relé apagado
-#define DEF_T_GRACIA    20      // segundos de gracia tras reinicio
+#define DEF_T_GRACIA    60      // segundos de gracia tras reinicio (arrancar y conectar al WiFi)
 #define NVS_NAMESPACE   "watchdog"
 
 // Límites de los campos (los mismos que en el formulario web)
@@ -56,10 +62,12 @@
 #define MIN_T_GRACIA    10
 #define MAX_T_GRACIA    300
 
-// Si un dispositivo sigue caído tras varios reinicios seguidos,
-// se espera un rato antes de volver a cortarle la corriente
-#define MAX_REINICIOS_SEGUIDOS  3
-#define PAUSA_TRAS_REINICIOS_MS (30UL * 60UL * 1000UL)  // 30 minutos
+// Al encender el Watchdog no se actúa hasta pasado este rato: si ha habido un apagón,
+// los demás aparatos también están arrancando
+#define ESPERA_ARRANQUE_MS  120000UL
+
+// Sin WiFi durante tanto tiempo, el Watchdog se reinicia a sí mismo
+#define SIN_WIFI_REINICIO_MS (60UL * 60UL * 1000UL)
 
 // Cada cuánto revisa la tarea de Core 1 los temporizadores (apagado/gracia)
 #define TICK_TAREA_MS   500
@@ -104,6 +112,7 @@ extern int     wifiPref;              // índice de red preferida
 // ============================================================
 // ESTRUCTURA DE DISPOSITIVO
 // ============================================================
+enum { TIPO_WEB = 0, TIPO_PING = 1, TIPO_PUERTO = 2 };
 struct Dispositivo {
   String   nombre;          // Nombre descriptivo
   String   ip;              // IP a vigilar (HTTP /status)
@@ -120,6 +129,9 @@ struct Dispositivo {
   uint8_t  maxFallos;       // Fallos antes de actuar
   uint8_t  tApagado;        // Segundos apagado antes de reencender
   uint16_t tGracia;         // Segundos de gracia tras reinicio (10-300, por eso 16 bits)
+  uint32_t codigoRFon;      // Código RF para ENCENDER. 0 = el mismo código para las dos cosas
+  uint8_t  tipo;            // Cómo se comprueba: TIPO_WEB, TIPO_PING o TIPO_PUERTO
+  uint16_t puerto;          // Puerto de la web o del servicio (80 normalmente)
 };
 
 // ============================================================
@@ -140,6 +152,14 @@ struct LogEntry {
 typedef struct {
   int controlValue;
 } struct_message;
+
+// Los enchufes (receptores v2.3 o más nuevos) contestan con esto cuando han hecho la orden
+typedef struct {
+  uint8_t tipo;            // siempre 0xAC
+  uint8_t idBoton;
+  uint8_t estadoRecibido;  // 1 = encendido, 0 = apagado
+  uint8_t reservado;       // 0
+} struct_ack;
 
 // ============================================================
 // MUTEX — protege variables compartidas entre Core 0 y Core 1
@@ -166,6 +186,28 @@ extern bool            enGracia[MAX_DISPOSITIVOS];
 extern bool            esperandoReencender[MAX_DISPOSITIVOS];
 extern unsigned long   tiempoApagado[MAX_DISPOSITIVOS];
 extern uint8_t         reiniciosSeguidos[MAX_DISPOSITIVOS]; // reinicios sin recuperarse
+extern uint16_t        tApagadoReal[MAX_DISPOSITIVOS];      // segundos apagado de este intento
+extern bool            rfUsada[MAX_DISPOSITIVOS];           // ¿se mandó RF al apagar? (para mandarla al encender)
+extern bool            estabaVivo[MAX_DISPOSITIVOS];        // contestaba justo antes de apagarlo
+extern int8_t          ultimoResultado[MAX_DISPOSITIVOS];   // Resultado de la última comprobación
+extern uint16_t        latenciaMs[MAX_DISPOSITIVOS];
+extern uint32_t        totalMiradas[MAX_DISPOSITIVOS], totalOK[MAX_DISPOSITIVOS];
+extern uint8_t         confirmado[MAX_DISPOSITIVOS];        // 0 sin datos, 1 el enchufe confirma, 2 no confirma
+extern uint8_t         reenviosOn[MAX_DISPOSITIVOS];
+extern volatile bool   pedirReinicio[MAX_DISPOSITIVOS];     // botón «Reiniciar» de la web
+extern unsigned long   pausaDesde[MAX_DISPOSITIVOS], pausaMs[MAX_DISPOSITIVOS];   // pausa de un aparato
+extern unsigned long   pausaTodoDesde, pausaTodoMs;                               // pausa de todos
+extern uint16_t        reiniciosTotales[MAX_DISPOSITIVOS];  // de siempre (se guarda en la flash)
+extern uint32_t        fechaReinicio[MAX_DISPOSITIVOS];     // fecha del último (0 = ninguno)
+extern volatile uint8_t estadoRed;                          // EstadoRed
+extern volatile unsigned long ultimoSinRed;                  // última vez sin WiFi o sin router
+extern volatile bool   escaneando;                          // buscando redes WiFi ahora mismo
+extern volatile unsigned long ultimoEscaneo;
+extern volatile bool   otaEnCurso;                          // grabando programa: no actuar
+
+// Avisos por Telegram (opcional)
+extern String          cfgTgToken, cfgTgChat;
+extern bool            cfgTgActivo;
 
 // Configuración global
 extern String          cfgSSID;
@@ -182,6 +224,10 @@ extern int             cfgIntervalo;
 // ============================================================
 bool registrarPeer(const uint8_t* mac);  // registrar peer ESP-NOW dinámico
 bool enviarESPNOW(int controlValue);     // enviar por broadcast a todos los enchufes
+bool enviarESPNOWseguro(int controlValue, bool* confirma); // repite y espera la confirmación del enchufe
+void enviarRF(uint32_t codigo);
+bool ordenEnchufe(int idx, const Dispositivo& d, bool alimentar, bool conRF);
+bool enPausa(int idx);
 void revisarTemporizadores();            // reencendido y fin de gracia (Core 1)
 void iniciarServidorWeb();
 void procesarWeb();
@@ -211,6 +257,16 @@ void handleSetPreferidaWiFi();// POST /setPreferida — marca red preferida
 void conectarWiFiMultiRed();  // Conectar al arranque — intenta todas las redes
 void chequearCambioWiFi();    // Llamar en loop() — auto-switch si señal mala
 
+// Páginas y datos nuevos de la v2
+void handleDispositivos();    // GET  /dispositivos      — editar los aparatos
+void handleApiDispositivos(); // GET  /api/dispositivos  — sus datos
+void handleAccion();          // POST /accion            — reiniciar, pausar...
+void handleLogTxt();          // GET  /log.txt           — registro completo
+void handleUpdate();          // GET  /update            — grabar programa desde el navegador
+void handleUpdateSubida();    // POST /update            — recibe el .bin (por trozos)
+void handleUpdateFin();
+void handleProbarTelegram();  // POST /probarTelegram
+
 // Ayuda
 void handleAyuda();        // GET  /ayuda — página de documentación
 
@@ -229,7 +285,16 @@ void migrarNVSsiNecesario(); // ✅ migración formato antiguo → nuevo
 // PROTOTIPOS — WatchdogPing.cpp
 // ============================================================
 void ejecutarCicloPing();
-bool pingHTTP(const String& ip);
+Resultado comprobar(const Dispositivo& d, uint16_t* ms); // con repetición, para no equivocarse
+bool pingICMP(const String& ip, int intentos);
+bool routerVivo();
+void iniciarRegistro();                  // el registro sobrevive a los reinicios
+void iniciarAvisos();                    // tarea que manda los Telegram
+void avisar(const String& texto);        // lo pone en la cola (no espera)
+bool enviarTelegram(const String& texto, String& error);
+void guardarPendientesNVS();             // qué aparatos están apagados AHORA (por si se va la luz)
+void cargarPendientesNVS();
+void guardarContadoresNVS();
 void actuarSobreDispositivo(int idx, const String& motivo);
 void anadirLog(const String& dispositivo, const String& evento);
 String macToString(const uint8_t* mac);

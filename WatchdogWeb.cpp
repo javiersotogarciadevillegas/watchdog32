@@ -1,5 +1,8 @@
 #include "WatchdogWeb.h"
 #include <esp_task_wdt.h>
+#include <Update.h>
+#include "WatchdogRegistro.h"
+#include "WatchdogPaginas.h"
 
 // ============================================================
 // HELPER: verificar autenticación
@@ -24,270 +27,64 @@ String formatUptime(unsigned long ms) {
 }
 
 // ============================================================
-// ESTILOS CSS COMUNES
+// PÁGINAS FIJAS — los estilos van en /estilo.css (el navegador los guarda)
 // ============================================================
-// Guardado como texto fijo en la flash: no se reconstruye en cada página
-static const char CSS_COMUN[] PROGMEM = R"rawcss(<style>
-*{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;padding:10px;}
-h1{color:#38bdf8;text-align:center;font-size:1.3rem;margin-bottom:6px;}
-.sub{text-align:center;color:#64748b;font-size:0.78rem;margin-bottom:12px;}
-.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:14px;margin-bottom:14px;}
-h2{color:#fbbf24;font-size:0.95rem;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #334155;display:flex;align-items:center;gap:6px;}
-/* Tabla desktop — scroll horizontal en móvil */
-.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
-table{width:100%;border-collapse:collapse;font-size:0.72rem;min-width:700px;}
-th{background:#0f172a;color:#38bdf8;padding:6px 4px;text-align:center;border-bottom:2px solid #334155;white-space:nowrap;}
-td{padding:4px 3px;border-bottom:1px solid #1a2744;vertical-align:middle;text-align:center;}
-tr:hover td{background:rgba(56,189,248,0.04);}
-/* Inputs de tabla — tamaño ajustado al contenido */
-.inp{background:#0f172a;border:1px solid #334155;border-radius:4px;color:#e2e8f0;padding:3px 4px;font-size:0.7rem;width:100%;}
-.inp-nom{width:130px;}
-.inp-ip{width:90px;font-family:monospace;}
-.inp-mac{width:108px;font-family:monospace;font-size:0.62rem;}
-.inp-bot{width:44px;text-align:center;}
-.inp-num{width:36px;text-align:center;}
-.inp-rf{width:80px;font-family:monospace;}
-.sel-est{width:58px;background:#0f172a;border:1px solid #334155;border-radius:4px;color:#e2e8f0;padding:2px;font-size:0.7rem;}
-input[type=checkbox]{width:15px;height:15px;cursor:pointer;accent-color:#38bdf8;}
-/* Botones */
-.btn{padding:10px 18px;border:none;border-radius:10px;font-weight:bold;cursor:pointer;font-size:0.82rem;}
-.btn-blue{background:#38bdf8;color:#0f172a;}
-.btn-green{background:#22c55e;color:white;}
-.btn-gray{background:#475569;color:white;}
-.btn-orange{background:#f97316;color:white;}
-/* Estados */
-.estado-ok{color:#22c55e;font-weight:bold;}
-.estado-fallo{color:#ef4444;font-weight:bold;}
-.estado-gracia{color:#fbbf24;font-weight:bold;}
-.estado-espera{color:#f97316;font-weight:bold;}
-.estado-inactivo{color:#475569;}
-/* Info IP */
-.ip-bar{text-align:center;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:7px;margin-bottom:12px;font-size:0.78rem;}
-.ip-bar span{color:#22c55e;font-weight:bold;font-family:monospace;}
-/* Nav */
-.nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;}
-/* Leyenda */
-.leyenda{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:12px;font-size:0.76rem;color:#94a3b8;line-height:1.7;}
-.leyenda b{color:#e2e8f0;}
-/* Panel test */
-.test-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
-@media(max-width:480px){.test-grid{grid-template-columns:1fr;}}
-.test-box{background:#0f172a;border:1px solid #334155;border-radius:10px;padding:12px;}
-.test-title{font-weight:bold;font-size:0.82rem;margin-bottom:8px;}
-.test-inp{width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#e2e8f0;margin-bottom:7px;font-size:0.8rem;box-sizing:border-box;}
-.test-btn{width:100%;padding:9px;border:none;border-radius:7px;font-weight:bold;cursor:pointer;font-size:0.8rem;}
-/* Tabla estado tiempo real — responsive cards en móvil */
-.estado-table{display:table;width:100%;}
-@media(max-width:600px){
-.estado-table,.estado-table thead,.estado-table tbody,.estado-table th,.estado-table td,.estado-table tr{display:block;}
-.estado-table thead{display:none;}
-.estado-table tr{background:#0f172a;border-radius:10px;padding:10px;margin-bottom:8px;border:1px solid #334155;}
-.estado-table td{text-align:left;padding:3px 0;font-size:0.8rem;}
-.estado-table td::before{content:attr(data-label)': ';color:#64748b;font-size:0.72rem;}}
-/* Config form */
-label{display:block;font-size:0.75rem;color:#94a3b8;margin-bottom:3px;margin-top:10px;}
-input.cfg,select.cfg{width:100%;padding:9px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:0.85rem;}
-.form2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
-@media(max-width:480px){.form2{grid-template-columns:1fr;}}
-/* OK msg */
-.ok-msg{background:#052e16;border:1px solid #22c55e;color:#22c55e;padding:10px;border-radius:8px;text-align:center;margin-bottom:12px;font-weight:bold;}
-code{background:#0f172a;border:1px solid #334155;border-radius:3px;padding:1px 5px;font-size:0.8rem;color:#38bdf8;}
-.aviso{background:#451a03;border:1px solid #f97316;color:#fbbf24;padding:10px;border-radius:8px;text-align:center;margin-bottom:12px;font-size:0.8rem;}
-</style>)rawcss";
+static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v2'>"; }
 
-String getCSS() {
-  return String(CSS_COMUN);
-}
-
-// ============================================================
-// PÁGINA PRINCIPAL
-// ============================================================
-void handleRaiz() {
+static void paginaFija(const char* html) {
   if (!checkAuth()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  server.send_P(200, "text/html; charset=utf-8", html);
+}
+void handleRaiz()         { paginaFija(PAG_PANEL); }
+void handleDispositivos() { paginaFija(PAG_APARATOS); }
+void handleUpdate()       { paginaFija(PAG_UPDATE); }
+void handleAyuda()        { paginaFija(PAG_AYUDA); }
 
-  // La página es grande: se envía en trozos para no gastar tanta RAM
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200, "text/html; charset=utf-8", "");
-
-  String html;
-  html.reserve(3072);
-  html += "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'>";
-  html += "<meta name='viewport' content='width=device-width,initial-scale=1.0'>";
-  html += "<title>🐕 Watchdog</title>";
-  html += getCSS();
-  html += "</head><body>";
-
-  html += "<h1>🐕 WATCHDOG ESP32</h1>";
-  html += "<div class='sub'>Monitor de red — Reinicio automático de dispositivos</div>";
-
-  // Barra de estado
-  html += "<div class='ip-bar'>IP: <span>" + WiFi.localIP().toString() + "</span>";
-  html += " &nbsp;|&nbsp; Uptime: <span id='uptimeTxt'>" + formatUptime(millis()) + "</span>";
-  html += " &nbsp;|&nbsp; WiFi: <span>" + htmlEscape(WiFi.SSID()) + " (" + String(WiFi.RSSI()) + " dBm)</span></div>";
-
-  if (server.hasArg("ok"))
-    html += "<div class='ok-msg'>✅ Dispositivos guardados</div>";
-  if (cfgWebPass == "1234")
-    html += "<div class='aviso'>⚠️ Sigues usando la contraseña por defecto <b>1234</b>. Cámbiala en ⚙️ CONFIG.</div>";
-
-  // Navegación
-  html += "<div class='nav'>";
-  html += "<a href='/log'><button class='btn btn-gray'>📋 LOG</button></a>";
-  html += "<a href='/configWiFi'><button class='btn btn-blue'>📶 WIFI</button></a>";
-  html += "<a href='/config'><button class='btn btn-blue'>⚙️ CONFIG</button></a>";
-  html += "<a href='/ayuda' target='_blank'><button class='btn btn-gray'>📖 AYUDA</button></a>";
-  html += "</div>";
-
-  // ── PANEL TEST MANUAL ──────────────────────────────────────
-  html += "<div class='card'><h2>🧪 TEST MANUAL</h2>";
-  html += "<div class='test-grid'>";
-
-  // Test RF
-  html += "<div class='test-box'>";
-  html += "<div class='test-title' style='color:#fbbf24'>📻 Enviar RF</div>";
-  html += "<form action='/testRF' method='POST'>";
-  html += "<input class='test-inp' type='number' name='codigoRF' placeholder='Código RF (ej: 12345678)'>";
-  html += "<button class='test-btn' style='background:#f97316;color:white'>📻 ENVIAR RF</button>";
-  html += "</form></div>";
-
-  // Test ESP-NOW broadcast
-  html += "<div class='test-box'>";
-  html += "<div class='test-title' style='color:#38bdf8'>📡 Enviar ESP-NOW</div>";
-  html += "<form action='/testESP' method='POST'>";
-  html += "<input class='test-inp' type='number' name='codigo' placeholder='Código (ej: 9 = B5 ON)'>";
-  html += "<div style='font-size:0.68rem;color:#64748b;margin-bottom:7px'>Se envía en broadcast a todos los enchufes</div>";
-  html += "<button class='test-btn' style='background:#38bdf8;color:#0f172a'>📡 ENVIAR ESP-NOW</button>";
-  html += "</form></div>";
-
-  html += "</div></div>"; // fin test
-
-  // ── LEYENDA ────────────────────────────────────────────────
-  html += "<div class='card'><h2>📡 DISPOSITIVOS VIGILADOS</h2>";
-  html += "<div class='leyenda'>";
-  html += "<b>ℹ️ Cómo funciona:</b><br>";
-  html += "• <b>IP</b> — obligatoria. Se hace ping HTTP a <code>/status</code> del dispositivo vigilado (cámara, LCD...).<br>";
-  html += "• <b>Activo ☑</b> — debe estar marcado para que se vigile.<br>";
-  html += "• <b>Botón</b> — nº de relé (1-18) del enchufe que alimenta este dispositivo.<br>";
-  html += "• <b>St.N</b> (Estado Normal) — estado del relé cuando el dispositivo funciona: <b>ON</b> si el relé está encendido para alimentar, <b>OFF</b> si está apagado para alimentar. El Watchdog enviará el estado contrario para cortar y el normal para restaurar.<br>";
-  html += "• <b>ESP☑ / RF☑</b> — activa el envío por ESP-NOW (broadcast) y/o RF al detectar fallo.<br>";
-  html += "• <b>MAC</b> — solo informativa. El ESP-NOW se envía en broadcast, no necesita MAC.";
-  html += "</div>";
-
-  // ── TABLA DISPOSITIVOS ─────────────────────────────────────
-  html += "<form action='/guardarDispositivos' method='POST'>";
-  html += "<div class='tbl-wrap'>";
-  html += "<table><thead><tr>";
-  html += "<th>#</th><th>Nombre</th><th>IP vigilada</th>";
-  html += "<th>Botón</th><th>St.N</th><th>ESP</th>";
-  html += "<th>Código RF</th><th>RF</th>";
-  html += "<th>Fallos</th><th>T.Ap(s)</th><th>T.Gr(s)</th>";
-  html += "<th>Act</th><th>MAC (info)</th><th>Estado</th>";
-  html += "</tr></thead><tbody>";
-
+// ============================================================
+// DATOS DE LOS APARATOS (para la página 📡 Aparatos)
+// ============================================================
+void handleApiDispositivos() {
+  if (!checkAuth()) return;
+  String j = "[";
+  j.reserve(4600);
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
-    String estadoTxt, estadoCls;
-    if (!dispositivos[i].activo)       { estadoTxt="—";          estadoCls="estado-inactivo"; }
-    else if (esperandoReencender[i])   { estadoTxt="⏳";          estadoCls="estado-espera";  }
-    else if (enGracia[i])              { estadoTxt="🛡️";          estadoCls="estado-gracia";  }
-    else if (fallosActuales[i] > 0)    { estadoTxt="⚠️"+String(fallosActuales[i])+"/"+String(dispositivos[i].maxFallos); estadoCls="estado-fallo"; }
-    else if (dispositivos[i].ip.length()>0) { estadoTxt="✅ OK"; estadoCls="estado-ok";    }
-    else                               { estadoTxt="Sin IP";      estadoCls="estado-inactivo"; }
-
-    String pre = "d" + String(i) + "_";
-    html += "<tr>";
-    html += "<td><b style='color:#64748b'>" + String(i+1) + "</b></td>";
-    html += "<td><input class='inp inp-nom' type='text' name='" + pre + "nom' value='" + htmlEscape(dispositivos[i].nombre) + "' placeholder='Nombre' maxlength='32'></td>";
-    html += "<td><input class='inp inp-ip' type='text' name='" + pre + "ip' value='" + htmlEscape(dispositivos[i].ip) + "' placeholder='192.168.1.x' maxlength='64'></td>";
-    html += "<td><input class='inp inp-bot' type='number' name='" + pre + "bot' value='" + String(dispositivos[i].numBoton) + "' min='1' max='" + String(MAX_BOTON) + "'></td>";
-    html += "<td><select class='sel-est' name='" + pre + "est' title='Estado normal del relé cuando el dispositivo funciona'>";
-    html += "<option value='1'" + String(dispositivos[i].estadoESP?" selected":"") + ">🟢ON</option>";
-    html += "<option value='0'" + String(!dispositivos[i].estadoESP?" selected":"") + ">🔴OFF</option>";
-    html += "</select></td>";
-    html += "<td><input type='checkbox' name='" + pre + "uESP'" + String(dispositivos[i].usarESPNOW?" checked":"") + "></td>";
-    html += "<td><input class='inp inp-rf' type='number' name='" + pre + "rf' value='" + String(dispositivos[i].codigoRF) + "' placeholder='0' min='0' max='16777215'></td>";
-    html += "<td><input type='checkbox' name='" + pre + "uRF'" + String(dispositivos[i].usarRF?" checked":"") + "></td>";
-    html += "<td><input class='inp inp-num' type='number' name='" + pre + "mFal' value='" + String(dispositivos[i].maxFallos) + "' min='1' max='10'></td>";
-    html += "<td><input class='inp inp-num' type='number' name='" + pre + "tAp' value='" + String(dispositivos[i].tApagado) + "' min='1' max='60'></td>";
-    html += "<td><input class='inp inp-num' type='number' name='" + pre + "tGr' value='" + String(dispositivos[i].tGracia) + "' min='10' max='300'></td>";
-    html += "<td><input type='checkbox' name='" + pre + "act'" + String(dispositivos[i].activo?" checked":"") + "></td>";
-    html += "<td><input class='inp inp-mac' type='text' name='" + pre + "mac' value='" + macToString(dispositivos[i].mac) + "' placeholder='AA:BB:CC:DD:EE:FF'></td>";
-    html += "<td class='" + estadoCls + "'>" + estadoTxt + "</td>";
-    html += "</tr>";
-    if (html.length() > 2048) { server.sendContent(html); html = ""; }
+    const Dispositivo& d = dispositivos[i];
+    if (i) j += ",";
+    j += "{\"nom\":\"" + jsonEscape(d.nombre) + "\",\"ip\":\"" + jsonEscape(d.ip) + "\",\"mac\":\"" + macToString(d.mac) + "\"";
+    j += ",\"tipo\":" + String(d.tipo) + ",\"pto\":" + String(d.puerto) + ",\"bot\":" + String(d.numBoton) + ",\"est\":" + String(d.estadoESP ? 1 : 0);
+    j += ",\"rf\":" + String(d.codigoRF) + ",\"rfon\":" + String(d.codigoRFon);
+    j += ",\"uESP\":" + String(d.usarESPNOW ? "true" : "false") + ",\"uRF\":" + String(d.usarRF ? "true" : "false") + ",\"act\":" + String(d.activo ? "true" : "false");
+    j += ",\"mFal\":" + String(d.maxFallos) + ",\"tAp\":" + String(d.tApagado) + ",\"tGr\":" + String(d.tGracia) + "}";
   }
-
-  html += "</tbody></table></div>";
-  html += "<div style='text-align:center;margin-top:12px'>";
-  html += "<button type='submit' class='btn btn-green'>💾 GUARDAR DISPOSITIVOS</button></div>";
-  html += "</form></div>";
-
-  // ── ESTADO TIEMPO REAL ─────────────────────────────────────
-  html += "<div class='card'>";
-  html += "<h2>📊 ESTADO <span style='color:#64748b;font-size:0.72rem;font-weight:normal'>(refresco cada 5s)</span></h2>";
-  html += "<table class='estado-table'><thead><tr>";
-  html += "<th>Dispositivo</th><th>IP</th><th>Fallos</th><th>Estado</th><th>Último OK</th>";
-  html += "</tr></thead><tbody>";
-
-  for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
-    if (dispositivos[i].nombre.length()==0 && dispositivos[i].ip.length()==0) continue;
-    String estado, cls;
-    if (!dispositivos[i].activo)     { estado="Inactivo";     cls="estado-inactivo"; }
-    else if (esperandoReencender[i]) { estado="⏳ Apagando"; cls="estado-espera";   }
-    else if (enGracia[i])            { estado="🛡️ Gracia";   cls="estado-gracia";   }
-    else if (fallosActuales[i]>0)    { estado="⚠️ "+String(fallosActuales[i])+"/"+String(dispositivos[i].maxFallos); cls="estado-fallo"; }
-    else                             { estado="✅ OK";         cls="estado-ok";       }
-
-    String ultimoOK = tiempoUltimoOK[i]==0 ? "—" : formatUptime(millis()-tiempoUltimoOK[i])+" atrás";
-    html += "<tr>";
-    html += "<td data-label='Dispositivo'>" + htmlEscape(dispositivos[i].nombre) + "</td>";
-    html += "<td data-label='IP'>" + htmlEscape(dispositivos[i].ip) + "</td>";
-    html += "<td data-label='Fallos' id='fal"+String(i)+"'>" + String(fallosActuales[i]) + "</td>";
-    html += "<td data-label='Estado' id='est"+String(i)+"' class='"+cls+"'>" + estado + "</td>";
-    html += "<td data-label='Último OK' id='ok"+String(i)+"' style='color:#64748b'>" + ultimoOK + "</td>";
-    html += "</tr>";
-    if (html.length() > 2048) { server.sendContent(html); html = ""; }
-  }
-  html += "</tbody></table></div>";
-
-  // Auto-refresco
-  html += "<script>";
-  html += "function refrescarEstado(){fetch('/estado').then(r=>r.json()).then(data=>{";
-  html += "let u=document.getElementById('uptimeTxt');if(u)u.innerText=data.uptime;";
-  html += "for(let i=0;i<data.estados.length;i++){";
-  html += "let e=document.getElementById('est'+i);if(e&&e.innerText!==data.estados[i].txt){e.innerText=data.estados[i].txt;e.className=data.estados[i].cls;}";
-  html += "let f=document.getElementById('fal'+i);if(f&&f.innerText!==String(data.estados[i].fallos))f.innerText=data.estados[i].fallos;";
-  html += "let o=document.getElementById('ok'+i);if(o&&o.innerText!==data.estados[i].ultimoOK)o.innerText=data.estados[i].ultimoOK;";
-  html += "}}).catch(()=>{});}";
-  html += "setInterval(refrescarEstado,5000);";
-  html += "</script>";
-  html += "</body></html>";
-
-  server.sendContent(html);
-  server.sendContent(""); // fin de la respuesta por trozos
+  j += "]";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", j);
 }
 
 // ============================================================
-// GUARDAR DISPOSITIVOS — POST
+// GUARDAR DISPOSITIVOS — POST. La página solo manda los que han cambiado.
 // ============================================================
 void handleGuardarDispositivos() {
   if (!checkAuth()) return;
-
+  int guardados = 0;
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     String pre = "d" + String(i) + "_";
+    if (!server.hasArg(pre + "nom")) continue;
 
     // 1. Leer el formulario en una copia (sin tocar todavía el original)
     Dispositivo d = dispositivos[i];
-    if (server.hasArg(pre + "nom")) d.nombre = limpiarTexto(server.arg(pre + "nom"));
-    if (server.hasArg(pre + "ip"))  d.ip     = limpiarTexto(server.arg(pre + "ip"));
-
-    // MAC — solo informativa, no crítica
+    String ipAntes = d.ip;
+    d.nombre = limpiarTexto(server.arg(pre + "nom"));
+    d.ip     = limpiarTexto(server.arg(pre + "ip"));
     String macStr = server.arg(pre + "mac");
     if (macStr.length() > 0) stringToMac(macStr, d.mac);
-
     d.numBoton   = (uint8_t) constrain((int)server.arg(pre + "bot").toInt(),  1, MAX_BOTON);
     d.estadoESP  = (server.arg(pre + "est") == "1");
     d.codigoRF   = (uint32_t)strtoul(server.arg(pre + "rf").c_str(), nullptr, 10) & 0xFFFFFF; // RF usa 24 bits
+    d.codigoRFon = (uint32_t)strtoul(server.arg(pre + "rfon").c_str(), nullptr, 10) & 0xFFFFFF;
+    d.tipo       = (uint8_t) constrain((int)server.arg(pre + "tipo").toInt(), 0, 2);
+    d.puerto     = (uint16_t)constrain((int)server.arg(pre + "pto").toInt(), 1, 65535);
     d.usarESPNOW = server.hasArg(pre + "uESP");
     d.usarRF     = server.hasArg(pre + "uRF");
     d.activo     = server.hasArg(pre + "act");
@@ -295,21 +92,44 @@ void handleGuardarDispositivos() {
     d.tApagado   = (uint8_t) constrain((int)server.arg(pre + "tAp").toInt(),  1, MAX_T_APAGADO);
     d.tGracia    = (uint16_t)constrain((int)server.arg(pre + "tGr").toInt(),  MIN_T_GRACIA, MAX_T_GRACIA);
 
-    // 2. Copiarlo al original con el mutex (Core 1 lo está leyendo)
+    // 2. Copiarlo al original con el mutex (la tarea de vigilancia lo está leyendo)
     xSemaphoreTake(watchdogMutex, portMAX_DELAY);
     dispositivos[i] = d;
+    fallosActuales[i] = 0;
+    reiniciosSeguidos[i] = 0;
+    ultimoResultado[i] = R_SIN_MIRAR;
+    if (d.ip != ipAntes) { totalMiradas[i] = totalOK[i] = 0; tiempoUltimoOK[i] = 0; }
     xSemaphoreGive(watchdogMutex);
 
     // 3. Guardar en NVS (fuera del mutex, tarda un poco)
     guardarDispositivoNVS(i);
-
-    if (d.activo && d.usarESPNOW)
-      registrarPeer(d.mac);
+    guardados++;
   }
+  if (guardados) anadirLog("SISTEMA", "Aparatos cambiados desde la web: " + String(guardados));
+  server.send(200, "application/json", "{\"ok\":true}");
+}
 
-  anadirLog("SISTEMA", "Dispositivos actualizados desde web");
-  server.sendHeader("Location", "/?ok=1");
-  server.send(303);
+// ============================================================
+// ACCIONES DEL PANEL — reiniciar un aparato, pausar o reanudar
+// ============================================================
+void handleAccion() {
+  if (!checkAuth()) return;
+  String a = server.arg("a");
+  int i = server.arg("i").toInt();
+  if (a == "reiniciar" && server.hasArg("i") && i >= 0 && i < MAX_DISPOSITIVOS) {
+    pedirReinicio[i] = true;                    // lo hace la tarea de vigilancia
+  } else if (a == "pausa") {
+    int min = constrain((int)server.arg("min").toInt(), 0, 24 * 60);
+    if (i < 0) {
+      pausaTodoDesde = millis(); pausaTodoMs = min * 60000UL;
+      if (min == 0) for (int k = 0; k < MAX_DISPOSITIVOS; k++) pausaMs[k] = 0;
+      anadirLog("SISTEMA", min ? "⏸️ Vigilancia en pausa " + String(min) + " min" : String("▶️ Vigilancia reanudada"));
+    } else if (i < MAX_DISPOSITIVOS) {
+      pausaDesde[i] = millis(); pausaMs[i] = min * 60000UL;
+      anadirLog(dispositivos[i].nombre, min ? "⏸️ En pausa " + String(min) + " min" : String("▶️ Reanudado"));
+    }
+  } else { server.send(400, "text/plain", "Orden desconocida"); return; }
+  server.send(200, "application/json", "{\"ok\":true}");
 }
 
 // ============================================================
@@ -322,8 +142,9 @@ void handleConfiguracion() {
   String html = "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'>";
   html += "<meta name='viewport' content='width=device-width,initial-scale=1.0'>";
   html += "<title>⚙️ Config Watchdog</title>" + getCSS() + "</head><body>";
-  html += "<div style='max-width:480px;margin:0 auto'>";
-  html += "<h1>⚙️ CONFIGURACIÓN</h1>";
+  html += "<div style='max-width:760px;margin:0 auto'>";
+  html += "<h1>⚙️ CONFIGURACIÓN</h1>" MENU_HTML;
+  if (server.hasArg("tg")) html += "<div class='" + String(server.arg("tg") == "ok" ? "ok-msg'>✅ Telegram enviado: mira el móvil" : "aviso'>❌ Telegram: " + htmlEscape(server.arg("tg"))) + "</div>";
   if (guardado) html += "<div class='ok-msg'>✅ Guardado — reiniciando...</div>";
 
   if (server.hasArg("importError"))
@@ -335,13 +156,13 @@ void handleConfiguracion() {
   // Ahora el backup es una tarjeta aparte.
   html += "<div class='card'>";
   html += "<h2>💾 BACKUP / RESTAURACIÓN</h2>";
-  html += "<div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px'>";
+  html += "<div class='form2' style='margin-bottom:15px'>";
 
   // Exportar
   html += "<div style='background:#0f172a;border:1px solid #334155;border-radius:10px;padding:12px;text-align:center'>";
   html += "<div style='color:#22c55e;font-weight:bold;font-size:0.85rem;margin-bottom:6px'>📥 EXPORTAR</div>";
   html += "<div style='color:#64748b;font-size:0.72rem;margin-bottom:10px'>Descarga un fichero .json con toda la configuración actual</div>";
-  html += "<a href='/exportNVS'><button type='button' class='btn btn-green' style='width:100%'>💾 Descargar config.json</button></a>";
+  html += "<a href='/exportNVS' class='btn btn-green' style='display:block;text-decoration:none'>💾 Descargar config.json</a>";
   html += "</div>";
 
   // Importar
@@ -381,9 +202,15 @@ void handleConfiguracion() {
   html += "<label>Nueva contraseña (usuario: admin) — también se usa para OTA</label>";
   html += "<input class='cfg' type='password' name='webpass' placeholder='(sin cambios)'>";
 
+  html += "<br><br><h2>✈️ Avisos por Telegram (opcional)</h2>";
+  html += "<label class='chk'><input type='checkbox' name='tgon' value='1'" + String(cfgTgActivo ? " checked" : "") + "><span>Avisarme cuando reinicie algo, cuando vuelva a funcionar o cuando no haya manera</span></label>";
+  html += "<label>Token del bot<input class='cfg' type='password' name='tgtoken' autocomplete='off' placeholder='" + String(cfgTgToken.length() ? "(guardado, sin cambios)" : "123456789:ABC...") + "'></label>";
+  html += "<label>Chat ID<input class='cfg' type='text' name='tgchat' value='" + htmlEscape(cfgTgChat) + "'></label>";
+  html += "<small>Puedes usar el mismo bot que en las cámaras.</small>";
+
   html += "<br><br><button type='submit' class='btn btn-green' style='width:100%'>💾 GUARDAR Y REINICIAR</button>";
   html += "</form></div>";
-  html += "<div style='text-align:center;margin-top:10px'><a href='/' style='color:#38bdf8'>🏠 Volver</a></div>";
+  html += "<div class='card'><form action='/probarTelegram' method='POST'><button class='btn btn-blue' style='width:100%'>✈️ Mandar un Telegram de prueba (con lo ya guardado)</button></form></div>";
   html += "</div></body></html>";
 
   server.send(200, "text/html; charset=utf-8", html);
@@ -405,6 +232,9 @@ void handleGuardarConfig() {
   if (tmp.fromString(server.arg("sn")))  cfgSN  = server.arg("sn");
   if (tmp.fromString(server.arg("dns"))) cfgDNS = server.arg("dns");
   if (server.hasArg("intervalo")) cfgIntervalo = constrain((int)server.arg("intervalo").toInt(), 5, 300);
+  cfgTgActivo = server.hasArg("tgon");
+  if (server.arg("tgtoken").length() > 0) cfgTgToken = limpiarTexto(server.arg("tgtoken"));
+  if (server.hasArg("tgchat")) cfgTgChat = limpiarTexto(server.arg("tgchat"));
   guardarConfigNVS();
   anadirLog("SISTEMA", "Configuración global actualizada — SSID:" + cfgSSID + " IP:" + cfgIP);
   Serial.println("💾 Config guardada: SSID=" + cfgSSID + " IP=" + cfgIP);
@@ -424,10 +254,8 @@ void handleLog() {
   html += "<meta name='viewport' content='width=device-width,initial-scale=1.0'>";
   html += "<title>📋 Log Watchdog</title>" + getCSS() + "</head><body>";
   html += "<h1>📋 LOG DE EVENTOS</h1>";
-  html += "<div class='nav'>";
-  html += "<a href='/'><button class='btn btn-gray'>🏠 Volver</button></a>";
-  html += "<a href='/borrarLog'><button class='btn' style='background:#ef4444;color:white'>🗑️ Borrar</button></a>";
-  html += "</div>";
+  html += MENU_HTML "<div class='fila' style='justify-content:center;margin-bottom:12px'><a class='btn btn-blue' style='text-decoration:none' href='/log.txt'>⬇️ Descargar completo</a>";
+  html += "<form action='/borrarLog' method='POST' onsubmit=\"return confirm('¿Borrar todo el registro?')\"><button class='btn-red'>🗑️ Borrar</button></form></div>";
 
   html += "<div class='card'>";
   html += "<table style='min-width:300px'><thead><tr><th>Hora</th><th>Dispositivo</th><th>Evento</th></tr></thead><tbody>";
@@ -460,9 +288,35 @@ void handleBorrarLog() {
   xSemaphoreTake(logMutex, portMAX_DELAY);
   for (int i = 0; i < MAX_LOG; i++) logEventos[i].valido = false;
   logIndex = 0;
+  registroBorrar();
   xSemaphoreGive(logMutex);
   server.sendHeader("Location", "/log");
   server.send(303);
+}
+
+// Registro completo de la flash, con la fecha legible
+void handleLogTxt() {
+  if (!checkAuth()) return;
+  server.sendHeader("Content-Disposition", "attachment; filename=\"watchdog_registro.txt\"");
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "text/plain; charset=utf-8", "\xEF\xBB\xBF");
+  RegistroFlash r;
+  for (uint32_t n = 0; n < registroHuecos(); ) {
+    // Por trozos y soltando el mutex: así la vigilancia puede seguir apuntando
+    String t;
+    xSemaphoreTake(logMutex, portMAX_DELAY);
+    for (int k = 0; k < 16 && n < registroHuecos(); k++, n++) {
+      if (!registroLeer(n, r)) continue;
+      char fecha[24] = "(sin hora)         ";
+      time_t h = r.hora;
+      if (h) { struct tm tm; localtime_r(&h, &tm); strftime(fecha, sizeof(fecha), "%d/%m/%Y %H:%M:%S", &tm); }
+      t += String(fecha) + "  " + r.disp + ": " + r.evento + "\r\n";
+    }
+    xSemaphoreGive(logMutex);
+    if (t.length()) server.sendContent(t);
+    esp_task_wdt_reset();
+  }
+  server.sendContent("");
 }
 
 // ============================================================
@@ -481,12 +335,12 @@ void handleTestRF() {
   if (server.hasArg("codigoRF")) {
     unsigned long cod = strtoul(server.arg("codigoRF").c_str(), nullptr, 10);
     if (cod > 0) {
-      rf.send(cod, 24);
+      enviarRF(cod & 0xFFFFFF);
       Serial.printf("🧪 Test RF: %lu\n", cod);
       anadirLog("TEST", "📻 RF enviado: " + String(cod));
     }
   }
-  server.sendHeader("Location", "/");
+  server.sendHeader("Location", "/log");
   server.send(303);
 }
 
@@ -498,42 +352,144 @@ void handleTestESP() {
   if (server.hasArg("codigo")) {
     int cod = server.arg("codigo").toInt();
     // ✅ Broadcast: FF:FF:FF:FF:FF:FF — todos los enchufes escuchan
-    String resultado = enviarESPNOW(cod) ? "✅ Enviado" : "❌ Error";
+    bool conf = false;
+    String resultado = enviarESPNOWseguro(cod, &conf) ? (conf ? "✅ el enchufe confirma" : "⚠️ enviado, pero nadie confirma") : "❌ Error";
     Serial.printf("🧪 Test ESP-NOW broadcast cod=%d → %s\n", cod, resultado.c_str());
     anadirLog("TEST", "📡 ESP-NOW broadcast cod=" + String(cod) + " → " + resultado);
   }
-  server.sendHeader("Location", "/");
+  server.sendHeader("Location", "/log");
   server.send(303);
 }
 
 // ============================================================
-// ESTADO JSON — auto-refresco
+// ESTADO JSON — lo pide el panel cada 3 s
 // ============================================================
+static uint32_t restanS(unsigned long desde, unsigned long dura) {
+  unsigned long t = millis() - desde;
+  return dura && t < dura ? (dura - t) / 1000 + 1 : 0;
+}
+
 void handleEstado() {
   if (!checkAuth()) return;
-  String json = "{";
-  json += "\"uptime\":\"" + formatUptime(millis()) + "\"";
-  json += ",\"estados\":[";
+  String j = "{\"uptime\":\"" + formatUptime(millis()) + "\",\"ver\":\"" VERSION_WD "\",\"ip\":\"" + WiFi.localIP().toString() + "\"";
+  j.reserve(4000);
+  j += ",\"ssid\":\"" + jsonEscape(WiFi.SSID()) + "\",\"rssi\":" + String(WiFi.RSSI()) + ",\"canal\":" + String(WiFi.channel());
+  j += ",\"red\":" + String(estadoRed) + ",\"clave1234\":" + String(cfgWebPass == "1234" ? "true" : "false");
+  j += ",\"pausa\":" + String(restanS(pausaTodoDesde, pausaTodoMs)) + ",\"arranque\":" + String(restanS(0, ESPERA_ARRANQUE_MS)) + ",\"aps\":[";
+  bool primero = true;
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
-    String txt, cls;
-    if (!dispositivos[i].activo)     { txt="Inactivo";  cls="estado-inactivo"; }
-    else if (esperandoReencender[i]) { txt="⏳";         cls="estado-espera";  }
-    else if (enGracia[i])            { txt="🛡️ Gracia"; cls="estado-gracia";  }
-    else if (fallosActuales[i]>0) {
-      txt="⚠️ "+String(fallosActuales[i])+"/"+String(dispositivos[i].maxFallos);
-      cls="estado-fallo";
-    } else { txt="✅ OK"; cls="estado-ok"; }
-
-    String ultimoOK = tiempoUltimoOK[i]==0 ? "—" :
-      formatUptime(millis()-tiempoUltimoOK[i])+" atrás";
-
-    if (i>0) json += ",";
-    json += "{\"txt\":\""+txt+"\",\"cls\":\""+cls+"\"";
-    json += ",\"fallos\":"+String(fallosActuales[i]);
-    json += ",\"ultimoOK\":\""+ultimoOK+"\"}";
+    const Dispositivo& d = dispositivos[i];
+    if (d.nombre.length() == 0 && d.ip.length() == 0) continue;
+    const char* est = esperandoReencender[i] ? "apagado" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
+                    : enPausa(i) ? "pausa" : ultimoResultado[i] == R_VIVO ? "ok" : ultimoResultado[i] == R_A_MEDIAS ? "medias"
+                    : ultimoResultado[i] == R_MUERTO ? "caido" : "esperando";
+    String fecha;
+    if (fechaReinicio[i]) { time_t t = fechaReinicio[i]; struct tm tm; localtime_r(&t, &tm); char b[20]; strftime(b, sizeof(b), "%d/%m/%Y %H:%M", &tm); fecha = b; }
+    if (!primero) j += ",";
+    primero = false;
+    j += "{\"i\":" + String(i) + ",\"nombre\":\"" + jsonEscape(d.nombre) + "\",\"ip\":\"" + jsonEscape(d.ip) + "\",\"est\":\"" + est + "\"";
+    j += ",\"fallos\":" + String(fallosActuales[i]) + ",\"lim\":" + String(fallosNecesarios(d.maxFallos, ultimoResultado[i] == R_A_MEDIAS)) + ",\"ms\":" + String(latenciaMs[i]);
+    j += ",\"disp\":" + String(totalMiradas[i] ? (int)((uint64_t)totalOK[i] * 100 / totalMiradas[i]) : -1);
+    j += ",\"uok\":\"" + (tiempoUltimoOK[i] ? "hace " + formatUptime(millis() - tiempoUltimoOK[i]) : String("—")) + "\"";
+    j += ",\"tot\":" + String(reiniciosTotales[i]) + ",\"fecha\":\"" + fecha + "\",\"enchufe\":" + String(confirmado[i]);
+    j += ",\"metodo\":" + String(d.usarESPNOW || (d.usarRF && d.codigoRF) ? "true" : "false") + ",\"pausa\":" + String(restanS(pausaDesde[i], pausaMs[i])) + "}";
   }
-  json += "]}";
-  server.send(200, "application/json; charset=utf-8", json);
+  j += "]}";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", j);
+}
+
+// ============================================================
+// TELEGRAM DE PRUEBA
+// ============================================================
+static String paraURL(const String& t) {
+  String r;
+  char b[4];
+  for (size_t i = 0; i < t.length(); i++) {
+    uint8_t c = t[i];
+    if (isalnum(c)) r += (char)c;
+    else { snprintf(b, sizeof(b), "%%%02X", c); r += b; }
+  }
+  return r;
+}
+
+void handleProbarTelegram() {
+  if (!checkAuth()) return;
+  String error;
+  esp_task_wdt_reset();
+  bool ok = enviarTelegram("🐕 Prueba del Watchdog: si lees esto, los avisos funcionan ✅", error);
+  server.sendHeader("Location", ok ? "/config?tg=ok" : "/config?tg=" + paraURL(error));
+  server.send(303);
+}
+
+// ============================================================
+// GRABAR EL PROGRAMA DESDE EL NAVEGADOR (/update)
+// Solo se da por bueno si el fichero lleva dentro la marca del Watchdog:
+// así no se le puede meter por error el programa de una cámara.
+// ============================================================
+static String otaError;
+static bool   otaMarca = false, otaLlego = false;
+static char   otaCola[sizeof(MARCA_FIRMWARE)];   // final del trozo anterior (la marca puede venir partida)
+static size_t otaColaN = 0;
+
+static bool tieneMarca(const uint8_t* d, size_t n) {
+  const size_t L = sizeof(MARCA_FIRMWARE) - 1;
+  for (size_t i = 0; i + L <= n; i++) if (d[i] == '@' && memcmp(d + i, MARCA_FIRMWARE, L) == 0) return true;
+  return false;
+}
+
+static void buscarMarca(const uint8_t* d, size_t n) {
+  const size_t L = sizeof(MARCA_FIRMWARE) - 1;
+  uint8_t u[2 * sizeof(MARCA_FIRMWARE)];
+  size_t k = min(n, L - 1);
+  memcpy(u, otaCola, otaColaN);
+  memcpy(u + otaColaN, d, k);
+  if (tieneMarca(u, otaColaN + k) || tieneMarca(d, n)) { otaMarca = true; return; }
+  if (n >= L - 1) { otaColaN = L - 1; memcpy(otaCola, d + n - otaColaN, otaColaN); }
+  else {                                          // trozo muy corto: se añade a lo que había
+    size_t t = otaColaN + n, q = t > L - 1 ? t - (L - 1) : 0;
+    otaColaN = t - q; memcpy(otaCola, u + q, otaColaN);
+  }
+}
+
+void handleUpdateSubida() {
+  HTTPUpload& up = server.upload();
+  esp_task_wdt_reset();
+  if (up.status == UPLOAD_FILE_START) {
+    otaError = ""; otaMarca = false; otaLlego = true; otaColaN = 0;
+    if (!server.authenticate("admin", cfgWebPass.c_str())) { otaError = "Contraseña incorrecta"; return; }
+    otaEnCurso = true;                            // la vigilancia se detiene mientras se graba
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) otaError = Update.errorString();
+  } else if (up.status == UPLOAD_FILE_WRITE && otaError.length() == 0) {
+    // El byte 12 de un programa dice para qué chip es: 0 = ESP32 normal, 9 = ESP32-S3 (cámaras)
+    if (up.totalSize == 0 && (up.currentSize < 16 || up.buf[0] != 0xE9)) otaError = "Ese fichero no es un programa de ESP32";
+    else if (up.totalSize == 0 && up.buf[12] != 0) otaError = "Ese programa es para otra placa (¿el de una cámara?)";
+    if (otaError.length()) { Update.abort(); return; }
+    if (!otaMarca) buscarMarca(up.buf, up.currentSize);
+    if (Update.write(up.buf, up.currentSize) != up.currentSize) { otaError = Update.errorString(); Update.abort(); }
+  } else if (up.status == UPLOAD_FILE_END && otaError.length() == 0) {
+    if (!otaMarca) { otaError = "Ese programa no es el del Watchdog"; Update.abort(); }
+    else if (!Update.end(true)) otaError = Update.errorString();
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    otaEnCurso = false;
+  }
+}
+
+void handleUpdateFin() {
+  if (!checkAuth()) { otaEnCurso = false; return; }
+  if (!otaLlego) otaError = "No ha llegado ningún fichero";
+  otaLlego = false;
+  if (otaError.length()) {
+    otaEnCurso = false;
+    anadirLog("SISTEMA", "⬆️ Actualización rechazada: " + otaError);
+    server.send(400, "text/plain; charset=utf-8", "❌ " + otaError + ". Sigue el programa de antes.");
+    return;
+  }
+  anadirLog("SISTEMA", "⬆️ Programa actualizado desde la web");
+  server.send(200, "text/plain; charset=utf-8", "✅ Actualizado. Reiniciando: la página vuelve sola en unos segundos.");
+  delay(1500);
+  ESP.restart();
 }
 
 // ============================================================
@@ -553,6 +509,9 @@ void handleExportNVS() {
   json += "    \"gw\": \""       + jsonEscape(cfgGW)      + "\",\n";
   json += "    \"sn\": \""       + jsonEscape(cfgSN)      + "\",\n";
   json += "    \"dns\": \""      + jsonEscape(cfgDNS)     + "\",\n";
+  json += "    \"tgactivo\": "   + String(cfgTgActivo ? "true" : "false") + ",\n";
+  json += "    \"tgtoken\": \""  + jsonEscape(cfgTgToken) + "\",\n";
+  json += "    \"tgchat\": \""   + jsonEscape(cfgTgChat) + "\",\n";
   json += "    \"intervalo\": "  + String(cfgIntervalo) + "\n";
   json += "  },\n";
 
@@ -581,6 +540,9 @@ void handleExportNVS() {
     json += "      \"activo\": "      + String(dispositivos[i].activo     ? "true" : "false") + ",\n";
     json += "      \"maxFallos\": "   + String(dispositivos[i].maxFallos) + ",\n";
     json += "      \"tApagado\": "    + String(dispositivos[i].tApagado)  + ",\n";
+    json += "      \"codigoRFon\": "  + String(dispositivos[i].codigoRFon) + ",\n";
+    json += "      \"tipo\": "        + String(dispositivos[i].tipo)      + ",\n";
+    json += "      \"puerto\": "      + String(dispositivos[i].puerto)    + ",\n";
     json += "      \"tGracia\": "     + String(dispositivos[i].tGracia)   + "\n";
     json += "    }";
     if (i < MAX_DISPOSITIVOS - 1) json += ",";
@@ -591,8 +553,6 @@ void handleExportNVS() {
 
   // Forzar descarga como fichero
   server.sendHeader("Content-Disposition", "attachment; filename=\"watchdog_config.json\"");
-  server.sendHeader("Content-Type", "application/json");
-  server.sendHeader("Content-Length", String(json.length()));
   server.send(200, "application/json", json);
 
   Serial.println("📥 Config NVS exportada como JSON");
@@ -703,6 +663,10 @@ static bool aplicarImportJSON(const String& json) {
   if (jsonStr(cfg, "gw",  v) && tmp.fromString(v))  cfgGW  = v;
   if (jsonStr(cfg, "sn",  v) && tmp.fromString(v))  cfgSN  = v;
   if (jsonStr(cfg, "dns", v) && tmp.fromString(v))  cfgDNS = v;
+  bool tg;
+  if (jsonBool(cfg, "tgactivo", tg)) cfgTgActivo = tg;
+  if (jsonStr(cfg, "tgtoken", v)) cfgTgToken = limpiarTexto(v);
+  if (jsonStr(cfg, "tgchat", v))  cfgTgChat  = limpiarTexto(v);
   if (jsonLong(cfg, "intervalo", n)) cfgIntervalo = constrain((int)n, 5, 300);
   guardarConfigNVS();
   Serial.println("✅ Config global importada");
@@ -747,6 +711,9 @@ static bool aplicarImportJSON(const String& json) {
     if (jsonBool(obj, "activo", b))     d.activo     = b;
     if (jsonLong(obj, "maxFallos", n)) d.maxFallos = (uint8_t) constrain((int)n, 1, MAX_FALLOS_LIM);
     if (jsonLong(obj, "tApagado", n))  d.tApagado  = (uint8_t) constrain((int)n, 1, MAX_T_APAGADO);
+    if (jsonLong(obj, "codigoRFon", n)) d.codigoRFon = (uint32_t)n & 0xFFFFFF;
+    if (jsonLong(obj, "tipo", n))      d.tipo      = (uint8_t) constrain((int)n, 0, 2);
+    if (jsonLong(obj, "puerto", n))    d.puerto    = (uint16_t)constrain((int)n, 1, 65535);
     if (jsonLong(obj, "tGracia", n))   d.tGracia   = (uint16_t)constrain((int)n, MIN_T_GRACIA, MAX_T_GRACIA);
 
     xSemaphoreTake(watchdogMutex, portMAX_DELAY);
@@ -854,6 +821,16 @@ static String explicarRazon(uint8_t r) {
   }
 }
 
+// Mientras busca redes, la radio salta de canal y un aparato sano puede parecer caído:
+// se apunta para que la vigilancia no cuente esas comprobaciones.
+static int escanearRedes(bool ocultas) {
+  escaneando = true;
+  int n = WiFi.scanNetworks(false, ocultas);
+  ultimoEscaneo = millis();
+  escaneando = false;
+  return n;
+}
+
 // Esperar a que conecte, sin que salte el watchdog hardware
 static bool esperarConexion(unsigned long maxMs) {
   unsigned long inicio = millis();
@@ -865,6 +842,24 @@ static bool esperarConexion(unsigned long maxMs) {
   return WiFi.status() == WL_CONNECTED;
 }
 
+// Recién conectado: radio siempre despierta (si duerme se pierden las confirmaciones
+// de los enchufes) y aviso si ha cambiado el canal, que es el que usa ESP-NOW.
+static void alConectar() {
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  int canal = WiFi.channel();
+  Preferences p;
+  if (!p.begin("wdestado", false)) return;
+  int antes = p.getInt("canal", 0);
+  if (antes != canal) p.putInt("canal", canal);
+  p.end();
+  if (antes && antes != canal) {
+    String t = "📶 El WiFi ha pasado del canal " + String(antes) + " al " + String(canal) + ": los enchufes ESP-NOW tienen que estar en ese canal";
+    anadirLog("WIFI", t);
+    avisar(t);
+  }
+}
+
 // Intentar una red concreta. Devuelve true si conecta.
 static bool intentarRed(const String& ssid, const String& pass) {
   WiFi.disconnect(false);
@@ -873,6 +868,7 @@ static bool intentarRed(const String& ssid, const String& pass) {
   WiFi.begin(ssid.c_str(), pass.c_str());
   if (esperarConexion(10000)) {
     Serial.printf("✅ Conectado a: %s  IP: %s\n", ssid.c_str(), WiFi.localIP().toString().c_str());
+    alConectar();
     return true;
   }
   String motivo = explicarRazon(razonDesconexion);
@@ -885,7 +881,11 @@ static bool intentarRed(const String& ssid, const String& pass) {
 static void activarAPRescate() {
   if (apRescateActivo) return;
   WiFi.mode(WIFI_AP_STA);
-  if (WiFi.softAP(AP_RESCATE_SSID, AP_RESCATE_PASS)) {
+  // En el último canal bueno: así los enchufes ESP-NOW siguen oyendo las órdenes
+  int canal = 1;
+  Preferences p;
+  if (p.begin("wdestado", true)) { canal = constrain((int)p.getInt("canal", 1), 1, 13); p.end(); }
+  if (WiFi.softAP(AP_RESCATE_SSID, AP_RESCATE_PASS, canal)) {
     apRescateActivo = true;
     Serial.println("🆘 MODO RESCATE: conéctate a la WiFi \"" AP_RESCATE_SSID "\" (clave: " AP_RESCATE_PASS ")");
     Serial.println("🆘 y entra en http://" + WiFi.softAPIP().toString() + " → 📶 WIFI para corregir las redes");
@@ -989,12 +989,20 @@ void conectarWiFiMultiRed() {
 // CHEQUEO PERIÓDICO WIFI — llamar desde loop()
 // ============================================================
 void chequearCambioWiFi() {
+  // Mucho rato sin WiFi y nadie configurándolo: empezar de cero suele arreglarlo
+  static unsigned long ultimaConexion = 0;
+  if (WiFi.status() == WL_CONNECTED) ultimaConexion = millis();
+  else if (millis() - ultimaConexion > SIN_WIFI_REINICIO_MS && WiFi.softAPgetStationNum() == 0) {
+    anadirLog("WIFI", "Una hora sin WiFi: el Watchdog se reinicia");
+    delay(500);
+    ESP.restart();
+  }
   if (wifiReconectarPendiente) {
     wifiReconectarPendiente = false;
     Serial.printf("🔀 Reconectando a: %s\n", wifiSsidPendiente.c_str());
     WiFi.disconnect(false); delay(200);
     WiFi.begin(wifiSsidPendiente.c_str(), wifiPassPendiente.c_str());
-    if (!esperarConexion(12000)) conectarWiFiMultiRed();
+    if (esperarConexion(12000)) alConectar(); else conectarWiFiMultiRed();
     return;
   }
   // En modo rescate se reintenta menos a menudo, para que dé tiempo a usar la web
@@ -1011,7 +1019,7 @@ void chequearCambioWiFi() {
   int rssiActual = WiFi.RSSI();
   if (rssiActual > WIFI_SWITCH_THRESHOLD) return;
   Serial.printf("📉 Señal débil (%d dBm), buscando mejor...\n", rssiActual);
-  int n = WiFi.scanNetworks(false, true);
+  int n = escanearRedes(true);
   int mejorSlot = -1, mejorRSSI = rssiActual + WIFI_MIN_IMPROVEMENT;
   String ssidActual = WiFi.SSID();
   for (int i = 0; i < n; i++) {
@@ -1043,7 +1051,7 @@ void handleConfigWiFi() {
   if (conectado) {
     for (int i = 0; i < WIFI_MAX_SLOTS; i++)
       if (wifiSSIDs[i] == ssidActual) rssiSlot[i] = rssiActual;
-    int n = WiFi.scanNetworks(false, true);
+    int n = escanearRedes(true);
     for (int i = 0; i < n; i++) {
       String sc = WiFi.SSID(i);
       for (int s = 0; s < WIFI_MAX_SLOTS; s++)
@@ -1072,7 +1080,7 @@ void handleConfigWiFi() {
     html += " &nbsp;|&nbsp; <span>" + String(rssiActual) + " dBm</span>";
   }
   html += "</div>";
-  html += "<div class='nav'><a href='/'><button class='btn btn-gray'>🏠 VOLVER</button></a></div>";
+  html += MENU_HTML;
   if (apRescateActivo)
     html += "<div class='aviso'>🆘 <b>MODO RESCATE</b>: no conecta a ninguna red. Corrige la contraseña de tu red abajo (mismo slot) y pulsa GUARDAR: lo intentará en unos segundos. Mira el 📋 LOG para ver por qué falla cada red.</div>";
 
@@ -1092,7 +1100,7 @@ void handleConfigWiFi() {
       int r=rssiSlot[i], barras=(r>-50)?4:(r>-65)?3:(r>-75)?2:(r>-85)?1:0;
       html += "<div style='font-size:0.72rem;color:#64748b;margin-top:3px'>" + String(r) + " dBm ";
       for (int b=0;b<4;b++) {
-        int h2=4+b*3; String on=(b<barras)?" on":"";
+        int h2=4+b*3;
         html += "<span style='display:inline-block;width:4px;height:"+String(h2)+"px;background:"+(b<barras?"#22c55e":"#334155")+";border-radius:1px;margin-left:2px;vertical-align:bottom'></span>";
       }
       html += "</div>";
@@ -1104,7 +1112,7 @@ void handleConfigWiFi() {
       html += "<button type='submit' class='btn' style='background:#451a03;color:#fbbf24;padding:6px 10px;font-size:0.72rem'>⭐</button></form>";
     }
     if (wifiSSIDs[i].length()>0)
-      html += "<a href='/borrarWiFi?slot="+String(i)+"'><button class='btn' style='background:#7f1d1d;color:#fca5a5;padding:6px 10px;font-size:0.72rem'>🗑️</button></a>";
+      html += "<form action='/borrarWiFi' method='POST' style='margin:0' onsubmit=\"return confirm('¿Borrar esta red?')\"><input type='hidden' name='slot' value='" + String(i) + "'><button class='btn' style='background:#7f1d1d;color:#fca5a5;padding:6px 10px;font-size:0.72rem'>🗑️</button></form>";
     html += "</div></div></div>";
   }
   html += "</div>";
@@ -1157,7 +1165,7 @@ void handleGuardarWiFi() {
 
 void handleBorrarWiFi() {
   if (!checkAuth()) return;
-  int slot = server.arg("slot").toInt();
+  int slot = server.hasArg("slot") ? server.arg("slot").toInt() : -1;
   if (slot>=0 && slot<WIFI_MAX_SLOTS) {
     wifiSSIDs[slot]=""; wifiPasses[slot]="";
     guardarRedWiFiNVS(slot);
@@ -1179,7 +1187,7 @@ void handleSetPreferidaWiFi() {
 
 void handleScanWiFi() {
   if (!checkAuth()) return;
-  int n = WiFi.scanNetworks();
+  int n = escanearRedes(false);
   String json = "{\"redes\":[";
   for (int i=0;i<n&&i<20;i++) {
     if(i>0) json+=",";
@@ -1188,53 +1196,6 @@ void handleScanWiFi() {
   json+="]}";
   WiFi.scanDelete();
   server.send(200,"application/json",json);
-}
-
-void handleAyuda() {
-  if (!checkAuth()) return;
-  String html = "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'>";
-  html += "<meta name='viewport' content='width=device-width,initial-scale=1.0'>";
-  html += "<title>📖 Ayuda Watchdog</title>" + getCSS() + "</head><body>";
-  html += "<h1>📖 AYUDA — WATCHDOG ESP32</h1>";
-  html += "<div class='nav'><a href='/'><button class='btn btn-gray'>🏠 VOLVER</button></a></div>";
-
-  html += "<div class='card'><h2>🐕 ¿Qué es?</h2>";
-  html += "<p style='color:#94a3b8;font-size:0.85rem;line-height:1.8'>Vigila dispositivos de red (cámaras, tableros...). Si no responden, corta y repone su alimentación enviando señales por <b>ESP-NOW broadcast</b> y/o <b>RF 433MHz</b> a los enchufes inteligentes.</p></div>";
-
-  html += "<div class='card'><h2>📋 Campos obligatorios</h2>";
-  html += "<table style='min-width:300px;font-size:0.8rem'><thead><tr><th>Campo</th><th>¿Obligatorio?</th><th>Descripción</th></tr></thead><tbody>";
-  html += "<tr><td style='color:#38bdf8'>IP</td><td style='color:#22c55e'>✅ SÍ</td><td>IP del dispositivo vigilado</td></tr>";
-  html += "<tr><td style='color:#38bdf8'>Activo ☑</td><td style='color:#22c55e'>✅ SÍ</td><td>Debe estar marcado para vigilar</td></tr>";
-  html += "<tr><td style='color:#38bdf8'>Botón</td><td style='color:#64748b'>Solo ESP-NOW</td><td>Nº relé (1-18) del enchufe</td></tr>";
-  html += "<tr><td style='color:#38bdf8'>St.N</td><td style='color:#64748b'>Solo ESP-NOW</td><td>Estado normal del relé (ON/OFF cuando alimenta)</td></tr>";
-  html += "<tr><td style='color:#38bdf8'>ESP ☑ / RF ☑</td><td style='color:#64748b'>Al menos uno</td><td>Método de actuación</td></tr>";
-  html += "<tr><td style='color:#38bdf8'>Fallos</td><td style='color:#64748b'>Default 3</td><td>Pings fallidos antes de actuar</td></tr>";
-  html += "<tr><td style='color:#38bdf8'>T.Ap</td><td style='color:#64748b'>Default 5s</td><td>Segundos sin corriente</td></tr>";
-  html += "<tr><td style='color:#38bdf8'>T.Gr</td><td style='color:#64748b'>Default 20s</td><td>Segundos de gracia tras reinicio</td></tr>";
-  html += "</tbody></table></div>";
-
-  html += "<div class='card'><h2>🔄 Flujo de reinicio</h2>";
-  html += "<div style='font-size:0.82rem;color:#94a3b8;line-height:2'>";
-  html += "1️⃣ Ping HTTP a <code>/status</code> cada N segundos<br>";
-  html += "2️⃣ Fallo → suma contador<br>";
-  html += "3️⃣ Contador = máximo → envía <b>APAGADO</b> (estado contrario al normal)<br>";
-  html += "4️⃣ Espera <b>T.Apagado</b> segundos<br>";
-  html += "5️⃣ Envía <b>ENCENDIDO</b> (estado normal)<br>";
-  html += "6️⃣ Período de gracia <b>T.Gracia</b> segundos<br>";
-  html += "7️⃣ Reanuda vigilancia normal";
-  html += "</div></div>";
-
-  html += "<div class='card'><h2>📶 WiFi Multi-red</h2>";
-  html += "<p style='color:#94a3b8;font-size:0.82rem;line-height:1.8'>Hasta <b>5 redes</b>. Conecta a la preferida ⭐ primero. Auto-switch si señal baja de -75 dBm.<br>";
-  html += "⚠️ ESP-NOW usa el mismo canal que el WiFi: si cambias a un router en otro canal, los enchufes pueden dejar de recibir las órdenes.</p></div>";
-
-  html += "<div class='card'><h2>💾 Backup NVS</h2>";
-  html += "<p style='color:#94a3b8;font-size:0.82rem;line-height:1.8'>En <b>⚙️ CONFIG → BACKUP</b>: exportar/importar <code>watchdog_config.json</code> para clonar configuración entre placas.</p></div>";
-
-  html += "<div class='card'><h2>🔧 Hardware</h2>";
-  html += "<p style='color:#94a3b8;font-size:0.82rem;line-height:2'>GPIO 4 → FS1000A RF 433MHz<br>GPIO 2 → LED estado<br>Core 0 → servidor web<br>Core 1 → ciclo ping HTTP<br>ESP-NOW → broadcast FF:FF:FF:FF:FF:FF</p></div>";
-  html += "</body></html>";
-  server.send(200,"text/html; charset=utf-8",html);
 }
 
 // ============================================================
@@ -1246,7 +1207,7 @@ void iniciarServidorWeb() {
   server.on("/config",              HTTP_GET,  handleConfiguracion);
   server.on("/guardarConfig",       HTTP_POST, handleGuardarConfig);
   server.on("/log",                 HTTP_GET,  handleLog);
-  server.on("/borrarLog",           HTTP_GET,  handleBorrarLog);
+  server.on("/borrarLog",           HTTP_POST, handleBorrarLog);
   server.on("/status",              HTTP_GET,  handleStatus);
   server.on("/estado",              HTTP_GET,  handleEstado);
   server.on("/testRF",              HTTP_POST, handleTestRF);
@@ -1255,10 +1216,21 @@ void iniciarServidorWeb() {
   server.on("/importNVS",           HTTP_POST, handleImportNVSFin, handleImportNVS);
   server.on("/configWiFi",          HTTP_GET,  handleConfigWiFi);
   server.on("/guardarWiFi",         HTTP_POST, handleGuardarWiFi);
-  server.on("/borrarWiFi",          HTTP_GET,  handleBorrarWiFi);
+  server.on("/borrarWiFi",          HTTP_POST, handleBorrarWiFi);
   server.on("/scanWiFi",            HTTP_GET,  handleScanWiFi);
   server.on("/setPreferida",        HTTP_POST, handleSetPreferidaWiFi);
   server.on("/ayuda",               HTTP_GET,  handleAyuda);
+  server.on("/dispositivos",        HTTP_GET,  handleDispositivos);
+  server.on("/api/dispositivos",    HTTP_GET,  handleApiDispositivos);
+  server.on("/accion",              HTTP_POST, handleAccion);
+  server.on("/log.txt",             HTTP_GET,  handleLogTxt);
+  server.on("/probarTelegram",      HTTP_POST, handleProbarTelegram);
+  server.on("/update",              HTTP_GET,  handleUpdate);
+  server.on("/update",              HTTP_POST, handleUpdateFin, handleUpdateSubida);
+  server.on("/estilo.css",          HTTP_GET,  []() {
+    server.sendHeader("Cache-Control", "max-age=604800");
+    server.send_P(200, "text/css; charset=utf-8", CSS_FICHERO);
+  });
   server.onNotFound([](){
     server.send(404, "text/plain", "No encontrado");
   });
