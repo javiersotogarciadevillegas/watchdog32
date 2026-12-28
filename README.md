@@ -19,6 +19,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v3.0:** 📡 Aparatos y 🎛️ Botones unidos (`WatchdogEnlace.cpp`). Cada enchufe se crea una vez y sale en las tres pestañas; la primera vez se juntan los repetidos (sin IP y con el mismo enchufe). La ficha avisa si el enchufe de un aparato vigilado es el del botón de otra cosa. Los aparatos sin IP se encienden con su botón, también por RF o a través de un tablero.
+
 **v2.9:** radiofrecuencia a través de los tableros (`/rfCodigo?c=CODIGO&on=0|1`, tableros con la versión del 28/12/2026). Si el código es de un botón del tablero, el tablero contesta cuál es: su luz cambia y el Watchdog sabe si está encendido o apagado. En los botones hay cinco opciones y cada una dice quién manda (Watchdog o tablero) y qué manda.
 
 **v2.8:** la luz de los botones del tablero ya no se apaga sola a los 4 segundos. El tablero espera la confirmación del enchufe y a veces se la perdía, sobre todo si la orden salía del Watchdog; entonces apagaba su luz y el Watchdog lo copiaba. Ahora las copias de la orden van seguidas (cada 8 ms), el Watchdog repite a los tableros la confirmación del enchufe (nunca una inventada) y corrige al tablero que diga «apagado» sin que nadie lo haya apagado. En la Ayuda, apartado nuevo sobre el bloqueo de la placa.

@@ -69,6 +69,12 @@ void handleApiDispositivos() {
   for (int k = 0; k < MAX_ORDEN; k++) pos[ordenVista[k]] = k;
   for (int g = 0; g < MAX_GRUPOS; g++)
     j += String(g ? "," : "") + "{\"t\":\"" + jsonEscape(tituloGrupo[g]) + "\",\"pos\":" + String(pos[MAX_DISPOSITIVOS + g]) + "}";
+  j += "],\"bots\":[";
+  for (int n = 0; n < numBotones; n++) {
+    const BotonWeb& b = botones[n];
+    j += String(n ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(b.id) + ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + "}";
+    mandarTrozo(j);
+  }
   j += "],\"aps\":[";
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     const Dispositivo& d = dispositivos[i];
@@ -97,6 +103,7 @@ void handleGuardarDispositivos() {
 
     // 1. Leer el formulario en una copia (sin tocar todavía el original)
     Dispositivo d = dispositivos[i];
+    Dispositivo antes = d;
     String ipAntes = d.ip;
     uint8_t botonAntes = d.numBoton;
     d.nombre = limpiarTexto(server.arg(pre + "nom"));
@@ -133,8 +140,10 @@ void handleGuardarDispositivos() {
     if (!guardarDispositivoNVS(i)) { cabe = false; anadirLog(d.nombre, "❌ No se ha podido guardar en la memoria: se perderá al reiniciar"); }
     if (huecoNuevo) guardarContadoresNVS();
     if (huecoNuevo || otroEnchufe) ponerAdrede(i, false);
+    aparatoCambiado(i, antes);
     guardados++;
   }
+  if (server.hasArg("fin")) enlazarTodo(false);         // al llegar el último lote
   if (guardados) anadirLog("SISTEMA", "Aparatos cambiados desde la web: " + String(guardados));
   server.send(cabe ? 200 : 500, "application/json", cabe ? "{\"ok\":true}" : "{\"ok\":false}");
 }
@@ -174,7 +183,7 @@ void handleAccion() {
     server.send(200, "text/plain; charset=utf-8", mirarI >= 0 ? String() : mirarTexto);
     return;
   } else if (a == "corriente") {
-    if (!server.hasArg("i") || i < 0 || i >= MAX_DISPOSITIVOS || dispositivos[i].ip.length() || !dispositivos[i].usarESPNOW) {
+    if (!server.hasArg("i") || i < 0 || i >= MAX_DISPOSITIVOS || dispositivos[i].ip.length() || botonDeAparato(dispositivos[i]) < 0) {
       server.send(409, "application/json", "{\"error\":\"Ese aparato ha cambiado: recarga la página\"}"); return;
     }
     bool conf;
@@ -473,9 +482,10 @@ void handleEstado() {
     }
     const Dispositivo& d = dispositivos[i];
     if (d.nombre.length() == 0 && d.ip.length() == 0) continue;
-    bool solo = d.ip.length() == 0 && d.usarESPNOW;      // sin IP: solo se enciende y se apaga
-    uint8_t e = d.usarESPNOW ? estadoID[d.numBoton] : EST_NOSE;
-    int corriente = e == EST_NOSE ? 0 : (e == EST_ON || e == EST_ON_CONF) == d.estadoESP ? 2 : 1;
+    int n = botonDeAparato(d);
+    bool solo = d.ip.length() == 0 && n >= 0;             // sin IP: solo se enciende y se apaga
+    uint8_t e = solo ? estadoBoton(botones[n]) : d.usarESPNOW ? estadoID[d.numBoton] : EST_NOSE;
+    int corriente = e == EST_NOSE ? 0 : (e == EST_ON || e == EST_ON_CONF) == (solo || d.estadoESP) ? 2 : 1;
     const char* est = solo ? "solo" : esperandoReencender[i] ? "apagado" : apagadoAdrede[i] ? "adrede" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
                     : enPausa(i) ? "pausa" : ultimoResultado[i] == R_VIVO ? "ok" : ultimoResultado[i] == R_A_MEDIAS ? "medias"
                     : ultimoResultado[i] == R_MUERTO ? (enRed[i] ? "enred" : "caido") : "esperando";
@@ -484,12 +494,16 @@ void handleEstado() {
     if (!primero) j += ",";
     primero = false;
     j += "{\"i\":" + String(i) + ",\"nombre\":\"" + jsonEscape(d.nombre) + "\",\"ip\":\"" + jsonEscape(d.ip) + "\",\"est\":\"" + est + "\"";
-    if (d.usarESPNOW) j += ",\"enc\":" + String(corriente) + ",\"num\":" + String(d.numBoton);
+    if (d.usarESPNOW || solo) j += ",\"enc\":" + String(corriente);
+    if (solo) {
+      const BotonWeb& b = botones[n];
+      j += ",\"t\":" + String(b.tipo) + ",\"num\":" + String(b.id) + ",\"uno\":" + (esRF(b.tipo) && !b.id && (!b.rfon || !b.rfoff || b.rfon == b.rfoff) ? "true" : "false");
+    }
     j += ",\"fallos\":" + String(fallosActuales[i]) + ",\"lim\":" + String(fallosNecesarios(d.maxFallos, ultimoResultado[i] == R_A_MEDIAS)) + ",\"ms\":" + String(latenciaMs[i]);
     j += ",\"disp\":" + String(totalMiradas[i] ? (int)((uint64_t)totalOK[i] * 100 / totalMiradas[i]) : -1);
     j += ",\"uok\":\"" + (tiempoUltimoOK[i] ? "hace " + formatUptime(millis() - tiempoUltimoOK[i]) : String("—")) + "\"";
     String duda;
-    if (solo) { if (e == EST_ON || e == EST_OFF) duda = "se mandó la orden, pero el enchufe no la ha confirmado"; }
+    if (solo) { if (e == EST_ON || e == EST_OFF) duda = botones[n].tipo == BOTON_ESPNOW ? "se mandó la orden, pero el enchufe no la ha confirmado" : "es lo último que se mandó: así no llega confirmación"; }
     else if (!strcmp(est, "ok") || !strcmp(est, "medias") || !strcmp(est, "caido") || !strcmp(est, "enred")) duda = dudaDe(i);
     if (duda.length()) j += ",\"dud\":\"" + duda + "\"";
     j += ",\"mir\":" + String(tiempoMirado[i] ? (long)((millis() - tiempoMirado[i]) / 1000) : -1L);
@@ -503,10 +517,7 @@ void handleEstado() {
   for (int n = 0; n < numBotones; n++) {
     const BotonWeb& b = botones[n];
     uint8_t e = estadoBoton(b);
-    bool esta = e != EST_ON && e != EST_ON_CONF;
-    for (int i = 0; i < MAX_DISPOSITIVOS && !esta; i++)
-      esta = b.tipo == BOTON_ESPNOW && dispositivos[i].usarESPNOW && dispositivos[i].numBoton == b.id && (dispositivos[i].nombre.length() || dispositivos[i].ip.length());
-    if (esta) continue;
+    if ((e != EST_ON && e != EST_ON_CONF) || aparatoDeBoton(b) >= 0) continue;
     j += String(primero ? "" : ",") + "{\"i\":" + String(n) + ",\"n\":\"" + jsonEscape(b.nombre) + "\"}";
     primero = false;
     mandarTrozo(j);
@@ -526,7 +537,10 @@ void handleApiBotones() {
   for (int i = 0; i < numBotones; i++) {
     const BotonWeb& b = botones[i];
     j += String(i ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(b.id);
-    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(estadoBoton(b)) + "}";
+    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(estadoBoton(b));
+    int k = aparatoDeBoton(b);
+    if (k >= 0 && dispositivos[k].ip.length()) j += ",\"ap\":\"" + jsonEscape(dispositivos[k].nombre.length() ? dispositivos[k].nombre : dispositivos[k].ip) + "\"";
+    j += "}";
     mandarTrozo(j);
   }
   j += "]}";
@@ -536,9 +550,9 @@ void handleApiBotones() {
 void handleGuardarBotones() {
   if (!checkAuth()) return;
   if (!server.hasArg("b")) { server.send(400, "text/plain; charset=utf-8", "Faltan los datos"); return; }
-  String error = ponerBotones(server.arg("b"));
+  if (server.hasArg("n") && server.arg("n").toInt() != numBotones) { server.send(409, "text/plain; charset=utf-8", "Los botones han cambiado desde otra página. Recárgala y repite"); return; }
+  String error = guardarBotonesWeb(server.arg("b"));
   if (error.length()) { server.send(400, "text/plain; charset=utf-8", error); return; }
-  if (!guardarBotonesNVS()) { server.send(500, "text/plain; charset=utf-8", "No caben en la memoria: se perderán al reiniciar"); return; }
   server.send(200, "text/plain", "ok");
 }
 
@@ -874,7 +888,7 @@ static bool jsonBool(const String& j, const char* clave, bool& out) {
 }
 
 // ── Aplicar el JSON a la configuración ───────────────────────
-static bool aplicarImportJSON(const String& json) {
+bool aplicarImportJSON(const String& json) {
   String cfg  = bloqueJSON(json, "config", '{');
   String devs = bloqueJSON(json, "dispositivos", '[');
   if (cfg.length() == 0 || devs.length() == 0) {
@@ -896,6 +910,7 @@ static bool aplicarImportJSON(const String& json) {
   if (jsonBool(cfg, "porip", tg)) ordenPorIP = tg;
   if (jsonStr(cfg, "titulos", v)) ponerTitulos(v);
   if (jsonStr(cfg, "orden", v) && ponerOrden(v)) guardarOrdenNVS();
+  { Preferences p; if (p.begin("wdestado", false)) { if (p.isKey("unidos")) p.remove("unidos"); p.end(); } }   // al arrancar se vuelve a juntar lo repetido
   if (jsonStr(cfg, "botones", v) && ponerBotones(v).length() == 0) guardarBotonesNVS();
   bool hayPerif = jsonStr(cfg, "perif", v);
   if (hayPerif) ponerPerif(v);

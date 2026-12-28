@@ -144,7 +144,7 @@ void cargarBotonesNVS() {
 // ── ¿Qué aparatos vigilados alimenta el enchufe de este botón? ─
 static bool esSuEnchufe(const BotonWeb& b, const Dispositivo& d) {
   if (d.ip.length() == 0) return false;
-  if (b.tipo == BOTON_ESPNOW) return d.usarESPNOW && d.numBoton == b.id;
+  if (b.tipo == BOTON_ESPNOW || b.tipo == BOTON_TABLERO) return d.usarESPNOW && d.numBoton == b.id;
   if (!esRF(b.tipo)) return false;
   // RF: solo con dos códigos distintos se sabe si se está encendiendo o apagando
   return d.usarRF && d.codigoRF && b.rfon && b.rfoff && b.rfon != b.rfoff && d.codigoRF == b.rfoff;
@@ -203,11 +203,9 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
 
 String pulsarBoton(int n, bool encender, bool* confirma, String& aviso) { return pulsar(botones[n], encender, confirma, aviso); }
 
-// Un aparato sin IP (no se puede vigilar): solo se enciende y se apaga
-String pulsarAparato(int i, bool corriente, bool* confirma, String& aviso) {
-  const Dispositivo& d = dispositivos[i];
-  BotonWeb b;
-  b.nombre = d.nombre;
-  b.tipo = BOTON_ESPNOW; b.id = d.numBoton; b.rfon = b.rfoff = 0; b.estado = EST_NOSE;
-  return pulsar(b, corriente == d.estadoESP, confirma, aviso);
+// Un aparato sin IP (no se puede vigilar): solo se enciende y se apaga, con su botón
+String pulsarAparato(int i, bool encender, bool* confirma, String& aviso) {
+  int n = botonDeAparato(dispositivos[i]);
+  if (n < 0) return "«" + dispositivos[i].nombre + "» no tiene botón. Guárdalo otra vez en 📡 Aparatos";
+  return pulsar(botones[n], encender, confirma, aviso);
 }

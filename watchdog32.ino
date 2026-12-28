@@ -453,6 +453,7 @@ void setup() {
   cargarPendientesNVS();
   cargarBotonesNVS();
   cargarPerifNVS();
+  enlazarAlArrancar();
   cargarSincro();
 
   // 7. Conectar WiFi — multi-red
