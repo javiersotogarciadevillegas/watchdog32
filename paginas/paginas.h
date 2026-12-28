@@ -280,52 +280,92 @@ x.onerror=()=>{$('m').textContent='❌ Se cortó la conexión. Sigue el programa
 x.open('POST','/update');x.send(d)};
 </script></body></html>)html";
 
-static const char PAG_AYUDA[] PROGMEM = CABECERA_HTML R"html(<title>📖 Ayuda</title></head><body>
+static const char PAG_AYUDA[] PROGMEM = CABECERA_HTML R"html(<title>📖 Ayuda</title><style>details p,details ul,details ol,details .tbl{margin-top:8px}details ul,details ol{padding-left:20px}#bloqueo{border:2px solid #e53935}</style></head><body>
 <h1>📖 Ayuda del Watchdog</h1>)html" MENU_HTML R"html(
-<div class="card"><h2>🐕 Qué hace</h2><p>Comprueba cada poco que tus cámaras y tableros contestan. Si uno se queda colgado, manda a su enchufe la orden de cortar la corriente, espera unos segundos y se la devuelve.</p></div>
-<div class="card"><h2>🔎 Cómo evita equivocarse</h2><ul style="padding-left:20px">
-<li><b>Repite antes de dar un fallo:</b> si no contesta, espera 1,5 s, prueba otra vez y además le hace un ping.</li>
-<li><b>Distingue «apagado» de «ocupado»:</b> si contesta al ping pero no su página, le da el doble de margen.</li>
-<li><b>Mira si la culpa es de la red:</b> si no contesta el router, no reinicia nada. Si caen varios a la vez, espera 10 minutos.</li>
-<li><b>De uno en uno:</b> nunca apaga dos aparatos a la vez.</li>
-<li><b>Tras un apagón</b> espera 2 minutos, porque los demás también están arrancando.</li></ul></div>
-<div class="card"><h2>🔄 Un reinicio, paso a paso</h2><ol style="padding-left:20px">
-<li>Llega a los fallos seguidos que has puesto (3 de fábrica).</li><li>Manda APAGAR y espera a que el enchufe confirme. Si no, repite hasta 3 veces.</li>
-<li>Espera los segundos de apagado. El 2.º intento dura el doble y el 3.º el triple.</li><li>Manda ENCENDER. Si el enchufe no confirma, lo repite 3 veces más.</li>
-<li>Le deja tiempo para arrancar y vuelve a vigilarlo.</li><li>Tras 3 reinicios sin éxito descansa 30 min, luego 1 h, 2 h... hasta 6 h.</li></ol>
-<p style="margin-top:8px">Si se va la luz justo con un aparato apagado, al volver le devuelve la corriente.</p></div>
-<div class="card"><h2>📡 ESP-NOW y 📻 RF</h2><p><b>ESP-NOW es lo más seguro:</b> la orden dice «enciende» o «apaga» y el enchufe contesta. El enchufe tiene que estar en el <b>mismo canal</b> que el WiFi del Watchdog (sale arriba en el panel).</p>
-<p style="margin-top:8px"><b>RF 433 MHz</b> no contesta nunca. Si tu enchufe tiene un código para ON y otro para OFF, pon los dos. Con uno solo, si se pierde una orden puede quedarse al revés.</p></div>
-<div class="card"><h2>🎛️ Botones</h2><p>Sirven para encender y apagar cosas a mano. Cada uno lleva un nombre y el <b>nº de botón</b> de su enchufe (o su código RF).</p>
-<p style="margin-top:8px"><b>Si apagas un aparato vigilado con su botón</b>, el Watchdog deja de vigilarlo y no lo vuelve a encender. Al encenderlo, sigue vigilándolo solo. Lo mismo si lo apagas desde un tablero o con la Alexa, siempre que su enchufe confirme las órdenes.</p>
-<p style="margin-top:8px"><b>¿Se ve en el tablero?</b> Sí, con los botones ESP-NOW del 1 al 36 y en el mismo canal. Si no hay ningún tablero encendido, los cambios del 1 al 18 se guardan aquí y se le pasan al primero que se encienda (desde la V_31_14): pone sus luces sin repetir la orden al enchufe.</p></div>
-<div class="card"><h2>🔗 Cada cosa se crea una sola vez</h2><p>Los aparatos y los botones están unidos por su enchufe (el nº o el código RF). Lo que crees, cambies o quites en 🎛️ Botones se hace también en 📡 Aparatos, y al revés; y todo sale en el panel.</p>
-<ul style="padding-left:20px;margin-top:8px"><li><b>Botón nuevo:</b> aparece solo en Aparatos, sin IP. Si quieres que se vigile, ábrelo ahí y ponle su IP.</li><li><b>Aparato nuevo con enchufe:</b> su botón se crea solo.</li><li><b>Aparato con IP:</b> su nombre y el de su botón pueden ser distintos. Si lo son, la ficha te avisa, por si el número es de otra cosa.</li><li>Los «Botón 7» sin estrenar no salen en Aparatos hasta que les pones nombre. Los de infrarrojos solo están en Botones.</li></ul></div>
-<div class="card"><h2>📻 Radiofrecuencia sin emisor</h2><p>Si en 🧩 Periféricos no hay emisor marcado, el Watchdog le pasa el código a un <b>tablero</b> y el tablero lo emite. Lo pide por orden: si el primero no contesta, prueba el siguiente. Los tableros necesitan la versión del <b>28/12/2026</b> o más nueva; si no, en 📋 Registro sale «hay que actualizar su programa».</p>
-<p style="margin-top:8px">Si ese código es el de un botón del tablero, cambia también la luz del tablero, y desde entonces el Watchdog sabe si está encendido o apagado.</p></div>
-<div class="card"><h2>🎛️ ¿Qué elijo en un botón?</h2><div class="tbl"><table><tr><th>Opción</th><th>Cuándo</th></tr>
+<p class="sub">Toca un apartado para abrirlo, o escribe lo que buscas.</p>
+<div class="fila" style="margin-bottom:12px"><input id="busca" type="search" placeholder="🔎 Buscar: radiofrecuencia, contraseña, luz azul..." aria-label="Buscar en la ayuda" style="flex:1;min-width:220px;margin:0"><button id="todo">Abrir todo</button></div>
+<div id="temas">
+<details id="empezar"><summary><span class="tit">🚀 Empezar: qué es cada pestaña</span></summary><p>El Watchdog comprueba cada poco que tus cámaras y tableros contestan. Si uno se queda colgado, manda a su enchufe cortar la corriente, espera unos segundos y se la devuelve. También enciende y apaga cosas a mano.</p><div class="tbl"><table><tr><th>Pestaña</th><th>Para qué sirve</th></tr>
+<tr><td>🏠 Panel</td><td>Ver cómo está todo, encender, apagar, reiniciar y pausar</td></tr>
+<tr><td>📡 Aparatos</td><td>Decir qué se vigila, cuál es su enchufe y en qué orden sale</td></tr>
+<tr><td>🎛️ Botones</td><td>Encender y apagar a mano. Aquí eliges quién manda la orden y cómo</td></tr>
+<tr><td>🧩 Periféricos</td><td>Marcar lo que lleva conectado el Watchdog y poner los tableros que emiten radiofrecuencia</td></tr>
+<tr><td>📋 Registro</td><td>Todo lo que ha pasado, con su hora</td></tr>
+<tr><td>📶 WiFi</td><td>Las redes guardadas</td></tr>
+<tr><td>⚙️ Config</td><td>Contraseña, IP, Telegram y copia de seguridad</td></tr>
+<tr><td>⬆️ Actualizar</td><td>Poner una versión nueva sin cable</td></tr></table></div></details>
+<details id="colores"><summary><span class="tit">🚦 Qué significa cada color y cada estado</span></summary><div class="tbl"><table><tr><th>En el panel</th><th>Qué quiere decir</th></tr>
+<tr><td>✅ Funciona</td><td>Ha contestado el propio aparato. Es el dato más seguro</td></tr>
+<tr><td>❌ No responde</td><td>No contesta ni a su página ni al ping. Puede estar apagado, colgado o sin WiFi</td></tr>
+<tr><td>⚠️ Responde al ping, pero no su página</td><td>Está encendido, pero ocupado o medio colgado. Tiene el doble de margen antes de reiniciarlo</td></tr>
+<tr><td>🟡 Está en la red, pero no contesta</td><td>Hay algo encendido con esa IP, pero no responde</td></tr>
+<tr><td>⏳ Apagado, ahora vuelve</td><td>El Watchdog lo está reiniciando</td></tr>
+<tr><td>🛡️ Arrancando</td><td>Acaba de volver la corriente: se le deja tiempo</td></tr>
+<tr><td>⏸️ En pausa</td><td>Has parado su vigilancia un rato</td></tr>
+<tr><td>🎛️ Apagado a propósito</td><td>Lo has apagado tú: no se vigila ni se vuelve a encender solo</td></tr>
+<tr><td>— Sin vigilar</td><td>Está en la lista, pero sin marcar «Vigilar este aparato»</td></tr>
+<tr><td>🔵 Encendido / ⚪ Apagado</td><td>Aparato sin IP: es lo que se sabe por su enchufe</td></tr>
+<tr><td>🔁 Cambia cada vez que lo pulsas</td><td>Radiofrecuencia con un solo código: no se puede saber cómo queda</td></tr>
+<tr><td>❔</td><td>No es seguro. Al lado dice por qué</td></tr></table></div></details>
+<details id="fiable"><summary><span class="tit">🎯 ¿Me puedo fiar de lo que dice?</span></summary><p>Cada aparato tiene la línea <b>«¿Es seguro?»</b>. Si hay dudas sale ❔ con el motivo, por ejemplo «va y viene» o «el router no contesta».</p><ul><li><b>Con IP</b> es lo más fiable: contesta el propio aparato.</li><li><b>Sin IP y con ESP-NOW:</b> se sabe que el relé se ha movido, no que el aparato funcione.</li><li><b>Con radiofrecuencia o infrarrojos</b> no hay confirmación: solo se sabe lo último que se mandó.</li><li><b>🔎 Comprobar ahora</b> prueba el ping, la página y si está en la red, y te da su MAC para compararla.</li></ul></details>
+<details id="vigilar"><summary><span class="tit">🔎 Cómo evita equivocarse al vigilar</span></summary><ul><li><b>Repite antes de dar un fallo:</b> si no contesta, espera 1,5 s, prueba otra vez y además le hace un ping.</li><li><b>Mira si la culpa es de la red:</b> si no contesta el router, no reinicia nada. Si caen varios a la vez, espera 10 minutos.</li><li><b>De uno en uno:</b> nunca apaga dos aparatos a la vez.</li><li><b>Tras un apagón</b> espera 2 minutos, porque los demás también están arrancando.</li></ul></details>
+<details id="reinicio"><summary><span class="tit">🔄 Un reinicio, paso a paso</span></summary><ol><li>Llega a los fallos seguidos que has puesto (3 de fábrica).</li><li>Manda APAGAR y espera a que el enchufe confirme. Si no, repite hasta 3 veces.</li><li>Espera los segundos de apagado. El 2.º intento dura el doble y el 3.º el triple.</li><li>Manda ENCENDER. Si el enchufe no confirma, lo repite 3 veces más.</li><li>Le deja tiempo para arrancar y vuelve a vigilarlo.</li><li>Tras 3 reinicios sin éxito descansa 30 min, luego 1 h, 2 h... hasta 6 h.</li></ol><p>Si se va la luz justo con un aparato apagado, al volver le devuelve la corriente.</p><p><b>⏸️ Pausa la vigilancia antes de actualizar una cámara</b>, para que no le corte la corriente a medias.</p></details>
+<details id="aparatos"><summary><span class="tit">📡 Añadir un aparato y rellenar su ficha</span></summary><ol><li>En 📡 Aparatos pulsa <b>➕ Añadir aparato</b>.</li><li>Rellena la ficha y pulsa <b>💾 Guardar cambios</b>.</li><li>En el panel pulsa <b>🔄 Reiniciar</b>, con el aparato funcionando, para ver que su enchufe es el bueno.</li></ol><div class="tbl"><table><tr><th>Casilla</th><th>Qué poner</th></tr>
+<tr><td>Vigilar este aparato</td><td>Marcada si quieres que lo compruebe y lo reinicie</td></tr>
+<tr><td>IP</td><td>La del aparato. Vacía si no tiene: entonces solo se enciende y se apaga</td></tr>
+<tr><td>Cómo se comprueba</td><td><b>Página web:</b> cámaras y tableros. <b>Ping:</b> casi cualquier cosa. <b>Puerto:</b> un servicio concreto. <b>Que esté en la red:</b> ordenadores, móviles y teles, que a menudo no contestan al ping</td></tr>
+<tr><td>Reiniciar por ESP-NOW y nº</td><td>El número de su enchufe, el mismo que en el tablero</td></tr>
+<tr><td>El relé, con el aparato funcionando, está</td><td>Casi siempre ENCENDIDO. APAGADO solo si el cable va al contacto «normalmente cerrado» (NC)</td></tr>
+<tr><td>Reiniciar por RF</td><td>Para enchufes de mando de 433 MHz. Pon el código de apagar y el de encender</td></tr>
+<tr><td>Fallos seguidos</td><td>3 va bien. Súbelo si tiene mala cobertura</td></tr>
+<tr><td>Segundos apagado</td><td>5 va bien</td></tr>
+<tr><td>Segundos que tarda en arrancar</td><td>60 va bien. Súbelo si se reinicia dos veces seguidas</td></tr></table></div><p>Caben 50 aparatos. Para quitar uno: <b>🗑️ Quitar este aparato</b> y luego Guardar.</p></details>
+<details id="unidos"><summary><span class="tit">🔗 Cada cosa se crea una sola vez</span></summary><p>Los aparatos y los botones están unidos por su enchufe (el nº o el código RF). Lo que crees, cambies o quites en 🎛️ Botones se hace también en 📡 Aparatos, y al revés. Todo sale en el panel.</p><ul><li><b>Botón nuevo:</b> aparece solo en Aparatos, sin IP. Si quieres que se vigile, ábrelo ahí y ponle su IP.</li><li><b>Aparato nuevo con enchufe:</b> su botón se crea solo.</li><li><b>Aparato con IP:</b> su nombre y el de su botón pueden ser distintos. Si lo son, la ficha te avisa, por si el número es de otra cosa. Si es el suyo, no pasa nada.</li><li><b>Un mismo enchufe</b> no se puede crear dos veces.</li><li><b>Al quitar</b> un aparato sin IP se quita su botón. El botón de un aparato vigilado no se puede quitar sin quitarle antes el enchufe en Aparatos.</li><li>Los «Botón 7» sin estrenar no salen en Aparatos hasta que les pones nombre. Los de infrarrojos solo están en Botones.</li></ul></details>
+<details id="botones"><summary><span class="tit">🎛️ Botones: qué opción elijo</span></summary><p>En <b>✏️ Crear y cambiar botones</b>, cada botón tiene la pregunta <b>«¿Quién manda la orden y cómo?»</b>:</p><div class="tbl"><table><tr><th>Opción</th><th>Cuándo</th></tr>
 <tr><td>📡 El WATCHDOG manda ESP-NOW</td><td>Receptores de 4 y 8 relés. Contestan. No necesita ningún tablero</td></tr>
 <tr><td>🎛️ Un TABLERO pulsa su botón</td><td>El botón ya está hecho en el tablero. Manda lo que tenga puesto: ESP-NOW o radiofrecuencia</td></tr>
 <tr><td>📻 Un TABLERO emite radiofrecuencia</td><td>Enchufes de mando de 433 MHz. Aquí pones el código y lo emite el tablero</td></tr>
 <tr><td>📻 El WATCHDOG emite radiofrecuencia</td><td>Solo si le pones un emisor al Watchdog</td></tr>
-<tr><td>📺 El WATCHDOG emite infrarrojos</td><td>Teles y aparatos con mando. Solo si le pones un emisor de infrarrojos</td></tr></table></div></div>
-<div class="card"><h2>🏷️ Grupos y 📷 foto</h2><p>En Aparatos, pulsa <b>Añadir título de grupo</b> y arrastra debajo los aparatos de ese grupo. «Ordenar por IP» ordena dentro de cada grupo. La foto se pone abajo del todo en el panel; no va en la copia de seguridad.</p></div>
-<div class="card"><h2>🧪 Pruébalo antes de fiarte</h2><p>En el panel pulsa <b>🔄 Reiniciar</b> en cada aparato con el aparato funcionando. Si el enchufe no corta la corriente, el Watchdog se da cuenta y lo dice en el registro.</p></div>
-<div class="card" id="bloqueo" style="border:2px solid #e53935"><h2>🔒 Bloquear la placa: no tiene vuelta atrás</h2>
-<p><b>Este programa no lleva bloqueo.</b> Tu placa se puede volver a grabar siempre que quieras. El bloqueo está aparte, en el repositorio WATCHDOG_VS (VS Code).<b></b></p>
+<tr><td>📺 El WATCHDOG emite infrarrojos</td><td>Teles y aparatos con mando. Solo si le pones un emisor de infrarrojos</td></tr></table></div><p><b>Si apagas un aparato vigilado con su botón</b>, el Watchdog deja de vigilarlo y no lo vuelve a encender. Al encenderlo, sigue vigilándolo solo. Lo mismo si lo apagas desde un tablero o con la Alexa, siempre que su enchufe confirme.</p><p>Los números 64 y 127 no se pueden usar: son de los tableros. Dos enchufes con el mismo número se encienden y se apagan a la vez.</p></details>
+<details id="rf"><summary><span class="tit">📻 Radiofrecuencia: ¿qué tablero la emite?</span></summary><p><b>Emite un solo tablero, aunque haya varios encendidos.</b> El Watchdog sigue el orden de la lista de 🧩 Periféricos:</p><ol><li>Se lo pide al <b>primero</b> que tenga marcado «Lo tengo y puede emitir».</li><li>Si contesta «hecho», ahí se acaba. A los demás no les pide nada.</li><li>Pasa al siguiente si ese está apagado, tiene mal la contraseña o lleva un programa antiguo.</li><li>Si recibe la orden pero no contesta a tiempo, <b>no</b> prueba con otro, para que no salga dos veces, y te avisa de que no sabe si se hizo.</li></ol><ul><li><b>Pon primero el tablero más cercano a los enchufes.</b> Arrástralos para cambiar el orden y pulsa 💾 Guardar.</li><li><b>Los tableros necesitan</b> el programa del 28/12/2026 o más nuevo (V_31_14_2, o V_31_5_13_2-223).</li><li><b>Si el código es de un botón del tablero</b>, cambia también su luz, y el Watchdog aprende si está encendido o apagado.</li><li><b>La radiofrecuencia no contesta nunca</b> y a veces se pierde. Si no hace nada, vuelve a pulsar.</li><li><b>Con dos códigos</b> (encender y apagar), pon los dos. Con uno solo, si se pierde una orden puede quedarse al revés.</li><li><b>Si un tablero lleva receptor</b> de radiofrecuencia, puede oír el código de otro y creer que han pulsado un mando: no lo repite, pero su luz podría quedar al revés. Con solo emisor no pasa.</li></ul></details>
+<details id="tableros"><summary><span class="tit">🔁 Qué comparten el Watchdog y los tableros</span></summary><ul><li><b>Lo que enciendes en un sitio se ve en el otro</b> con los botones ESP-NOW del 1 al 36, si están en el mismo canal.</li><li><b>Sin ningún tablero encendido</b>, los cambios del 1 al 18 se guardan aquí, aunque el Watchdog se reinicie. Al primero que se encienda se le pasan (desde la V_31_14): pone sus luces <b>sin repetir la orden</b> al enchufe.</li><li><b>Del 19 al 36</b> el tablero tiene que estar encendido. <b>Del 37 en adelante</b> no los usa.</li><li><b>El ACK</b> es el «hecho» que contesta el enchufe. Lo oyen todos: los tableros y el Watchdog. Confirman los receptores desde su v2.3.</li><li><b>El canal</b> sale arriba en el panel. El enchufe y el tablero tienen que estar en el mismo que el WiFi del Watchdog.</li></ul></details>
+<details id="perif"><summary><span class="tit">🧩 Periféricos: qué puedo conectar y dónde</span></summary><p>Marca solo lo que hayas puesto. Lo que no esté marcado, ni se mira.</p><div class="tbl"><table><tr><th>Pieza</th><th>Patas del ESP32</th><th>Alimentación</th></tr>
+<tr><td>FS1000A (emisor RF)</td><td>DATA → 4</td><td>5 V</td></tr>
+<tr><td>CC1101 (emisor RF)</td><td>GDO0 → 4 · CSN → 5 · SCK → 18 · MISO → 19 · MOSI → 23</td><td><b>3,3 V. ¡Nunca 5 V!</b></td></tr>
+<tr><td>Emisor de infrarrojos</td><td>27</td><td>Según el módulo</td></tr>
+<tr><td>Receptor de infrarrojos</td><td>26</td><td>3,3 V</td></tr>
+<tr><td>DHT22 o DHT11 (temperatura)</td><td>25</td><td>3,3 V</td></tr></table></div><ul><li>FS1000A o CC1101, no los dos. El CC1101 se detecta solo; el FS1000A no se puede detectar.</li><li>El receptor de infrarrojos copia mandos de tipo NEC, no todos.</li><li>La temperatura sale arriba en el panel.</li></ul></details>
+<details id="orden"><summary><span class="tit">🏷️ Orden, grupos y foto</span></summary><ul><li><b>Panel, casilla «Ordenar por IP»:</b> marcada, salen por IP; sin marcar, en tu orden. Tu orden no se pierde.</li><li><b>Arrastrar:</b> en el PC, coge el aparato por cualquier parte. En el móvil, mantenlo pulsado un momento. En 📡 Aparatos también valen ☰ y ▲ ▼. Se guarda solo.</li><li><b>Botón «Ordenar por IP» de Aparatos:</b> ese sí borra el orden puesto a mano dentro de cada grupo.</li><li><b>Añadir título de grupo</b> y arrastra debajo sus aparatos. Caben 12.</li><li><b>La foto</b> se pone abajo del todo en el panel. No va en la copia de seguridad.</li></ul></details>
+<details id="copia"><summary><span class="tit">💾 Copia de seguridad, contraseña y Telegram</span></summary><ul><li><b>Antes de actualizar</b>, en ⚙️ Config pulsa <b>Descargar config.json</b>. Para recuperarla: <b>Importar y reiniciar</b>.</li><li><b>⚠️ Ese fichero lleva tus contraseñas:</b> no lo subas a GitHub ni se lo mandes a nadie.</li><li><b>Cambia la contraseña de fábrica</b> (1234) en ⚙️ Config. El usuario es siempre <code>admin</code>.</li><li><b>Telegram:</b> pon el token del bot y el Chat ID, guarda y pulsa el mensaje de prueba. Avisa cuando reinicia algo, cuando vuelve y cuando no hay manera.</li></ul></details>
+<details id="actualizar"><summary><span class="tit">⬆️ Poner una versión nueva</span></summary><ol><li>Haz la copia de seguridad.</li><li>En GitHub Desktop, repositorio <b>watchdog32</b>: <b>Fetch origin</b> y elige la rama con el número más alto, o la que te hayan dicho.</li><li>Cierra y vuelve a abrir el IDE de Arduino, y abre <code>watchdog32.ino</code>.</li><li>Programa → <b>Exportar binario compilado</b>.</li><li>En ⬆️ Actualizar, elige <code>watchdog32.ino.bin</code> (ni «bootloader», ni «partitions», ni «merged»).</li><li>Mira arriba en el panel que ponga la versión nueva.</li></ol><p>La configuración se conserva. Si se corta a medias, sigue el programa de antes. El número de la rama y el de la versión son distintos: la rama 12 es la v3.0.</p></details>
+<details id="bloqueo"><summary><span class="tit">🔒 Bloquear la placa: no tiene vuelta atrás</span></summary>
+<p><b>Este programa no lleva bloqueo.</b> Tu placa se puede volver a grabar siempre que quieras. El bloqueo está aparte, en el repositorio WATCHDOG_VS (VS Code).</p>
 <p style="margin-top:8px"><b>⚠️ Una placa bloqueada se queda bloqueada para siempre.</b> Al bloquearla se queman unos fusibles dentro del chip. El programa se puede cambiar por otro; los fusibles, no.</p>
 <div class="tbl" style="margin-top:8px"><table><tr><th>¿Qué se puede hacer?</th><th>Placa normal</th><th>Bloqueo de pruebas</th><th>Bloqueo definitivo (aún sin hacer)</th></tr>
 <tr><td>Copiar el programa leyendo el chip</td><td>Sí</td><td>Solo se leen datos revueltos, pero aún no protege del todo</td><td>No</td></tr>
 <tr><td>Grabar otro programa por USB</td><td>Sí</td><td>Sí, con una orden especial</td><td>No</td></tr>
 <tr><td>Actualizar en <code>/update</code></td><td>Sí</td><td>Solo programas firmados con tu clave</td><td>Solo programas firmados con tu clave</td></tr>
 <tr><td>Volver a dejarla como nueva</td><td>Sí</td><td><b>No</b></td><td><b>No</b></td></tr></table></div>
-<ul style="padding-left:20px;margin-top:8px"><li>Pruébalo antes en una placa suelta que no te importe perder.</li><li>Guarda <b>dos copias</b> de tu clave de firma (<code>clave_firma.pem</code>). Si la pierdes, no podrás volver a actualizar esa placa por <code>/update</code>.</li><li>No la desenchufes mientras se bloquea (el primer minuto y medio): puede quedar inservible.</li></ul></div>
-<div class="card"><h2>❓ Problemas</h2><div class="tbl"><table><tr><th>Lo que ves</th><th>Qué mirar</th></tr>
+<ul style="padding-left:20px;margin-top:8px"><li>Pruébalo antes en una placa suelta que no te importe perder.</li><li>Guarda <b>dos copias</b> de tu clave de firma (<code>clave_firma.pem</code>). Si la pierdes, no podrás volver a actualizar esa placa por <code>/update</code>.</li><li>No la desenchufes mientras se bloquea (el primer minuto y medio): puede quedar inservible.</li></ul></details>
+<details id="problemas"><summary><span class="tit">❓ Problemas y mensajes</span></summary><div class="tbl"><table><tr><th>Lo que ves</th><th>Qué mirar</th></tr>
 <tr><td>El enchufe no confirma</td><td>Canal, nº de botón o receptor antiguo (confirman desde su v2.3)</td></tr>
-<tr><td>«El enchufe NO ha cortado»</td><td>Nº de botón equivocado, o ON/OFF al revés</td></tr>
+<tr><td>«El enchufe NO ha cortado»</td><td>Nº de botón equivocado, o el relé puesto al revés en su ficha</td></tr>
+<tr><td>Se enciende cuando debería apagarse</td><td>Cambia «El relé, con el aparato funcionando, está» en su ficha</td></tr>
+<tr><td>«Su enchufe es el del botón…»</td><td>Puede que el número sea el de otra cosa. Compruébalo en 🎛️ Botones antes de fiarte</td></tr>
+<tr><td>«Hay que actualizar su programa»</td><td>Ese tablero lleva una versión antigua y no sabe emitir lo que le piden</td></tr>
+<tr><td>«Contraseña incorrecta» en un tablero</td><td>Pon en 🧩 Periféricos la contraseña de la web de ese tablero</td></tr>
+<tr><td>«No ha contestado a tiempo»</td><td>El tablero puede haberlo hecho o no: míralo antes de repetir</td></tr>
+<tr><td>«Lo ha mandado», pero no pasa nada</td><td>La radiofrecuencia se ha perdido: repite. Si sigue igual, pruébalo desde el propio tablero o pon primero otro más cercano</td></tr>
 <tr><td>«Responde al ping, pero no su página»</td><td>La cámara está medio colgada o muy ocupada. Si es un aparato sin página web, ponlo en «Ping»</td></tr>
+<tr><td>Mi ordenador sale apagado y está encendido</td><td>Pon «Que esté en la red» en «Cómo se comprueba»</td></tr>
 <tr><td>Se reinicia dos veces seguidas</td><td>Sube los «segundos que tarda en arrancar»</td></tr>
-<tr><td>La luz del tablero se enciende y a los 4 segundos se apaga</td><td>El tablero no ha oído la confirmación del enchufe. Desde la v2.8 el Watchdog se la repite. Si sigue pasando, mira la cobertura y el canal</td></tr>
-<tr><td>No entras en la web</td><td>Busca con el móvil la WiFi <code>Watchdog32-Config</code> y entra en <code>http://192.168.4.1</code></td></tr></table></div></div>
-</body></html>)html";
+<tr><td>La luz del tablero se enciende y a los 4 segundos se apaga</td><td>El tablero no ha oído la confirmación del enchufe. Mira la cobertura y el canal</td></tr>
+<tr><td>No entras en la web</td><td>Busca con el móvil la WiFi <code>Watchdog32-Config</code> (clave <code>watchdog32</code>) y entra en <code>http://192.168.4.1</code>. Sale cuando no puede conectarse a la tuya</td></tr></table></div></details>
+</div><p class="nota" id="nada" hidden>No sale nada con eso. Prueba con una sola palabra.</p>
+<script>
+const $=i=>document.getElementById(i),T=[...document.querySelectorAll('#temas>details')],N=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+$('busca').oninput=()=>{const q=N($('busca').value).split(/\s+/).filter(Boolean);let n=0;T.forEach(t=>{const x=N(t.textContent),v=q.every(p=>x.includes(p));t.hidden=!v;t.open=v&&q.length>0;n+=v});$('nada').hidden=n>0};
+$('todo').onclick=()=>{const a=T.some(t=>!t.open);T.forEach(t=>t.open=a);$('todo').textContent=a?'Cerrar todo':'Abrir todo'};
+const ir=()=>{const t=location.hash&&$(location.hash.slice(1));if(t&&t.open===false){t.open=true;t.scrollIntoView()}};onhashchange=ir;ir();
+</script></body></html>)html";
 #endif
