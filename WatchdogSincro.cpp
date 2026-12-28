@@ -170,7 +170,7 @@ void cargarSincro() {
 // Lo que se sabe de un botón, sea del tipo que sea
 uint8_t estadoBoton(const BotonWeb& b) {
   if (b.tipo == BOTON_ESPNOW) return estadoID[b.id];
-  if (b.tipo == BOTON_TABLERO && b.id <= 18 && mem.base) return (mem.mascara >> (b.id - 1)) & 1 ? EST_ON : EST_OFF;
+  if ((b.tipo == BOTON_TABLERO || b.tipo == BOTON_RF) && b.id >= 1 && b.id <= 18 && mem.base) return (mem.mascara >> (b.id - 1)) & 1 ? EST_ON : EST_OFF;
   return b.estado;
 }
 

@@ -71,7 +71,7 @@ String ponerBotones(const String& texto) {
     BotonWeb b;
     b.nombre = limpiarTexto(c[0]);
     long tipo = c[1].toInt();
-    b.tipo   = tipo >= BOTON_ESPNOW && tipo <= BOTON_TABLERO ? tipo : BOTON_ESPNOW;
+    b.tipo   = tipo >= BOTON_ESPNOW && tipo <= BOTON_RF_PROPIO ? tipo : BOTON_ESPNOW;
     long id  = c[2].toInt();
     b.rfon   = strtoul(c[3].c_str(), nullptr, 10);
     b.rfoff  = strtoul(c[4].c_str(), nullptr, 10);
@@ -80,15 +80,16 @@ String ponerBotones(const String& texto) {
     if (b.nombre.length() > 72)  return "El nombre «" + b.nombre + "» es demasiado largo";
     if (b.tipo == BOTON_ESPNOW && (id < 1 || id > 255)) return "«" + b.nombre + "»: el número de enchufe va del 1 al 255";
     if (b.tipo == BOTON_ESPNOW && (id == 64 || id == 127)) return "«" + b.nombre + "»: el " + String(id) + " lo usan los tableros para otra cosa. Pon otro número";
-    bool conCodigo = b.tipo == BOTON_RF || b.tipo == BOTON_IR;
+    bool conCodigo = esRF(b.tipo) || b.tipo == BOTON_IR;
     if (!conCodigo) b.rfon = b.rfoff = 0;
     if (conCodigo && b.rfon == 0 && b.rfoff == 0) return "«" + b.nombre + "»: falta el código";
     if (b.tipo == BOTON_TABLERO && (id < 1 || id > 36)) return "«" + b.nombre + "»: los botones del tablero van del 1 al 36";
-    if (b.tipo == BOTON_RF && (b.rfon > 0xFFFFFF || b.rfoff > 0xFFFFFF)) return "«" + b.nombre + "»: el código RF es demasiado grande";
-    b.id = conCodigo ? 0 : id;
+    if (esRF(b.tipo) && (b.rfon > 0xFFFFFF || b.rfoff > 0xFFFFFF)) return "«" + b.nombre + "»: el código RF es demasiado grande";
+    // En RF, el botón del tablero que tiene ese código lo dice el tablero al mandarlo
+    b.id = !conCodigo || (b.tipo == BOTON_RF && numBotones == 0 && id >= 0 && id <= 36) ? id : 0;
     // Conservar lo que se sabía de los que no han cambiado
     for (int k = 0; k < numBotones; k++)
-      if (botones[k].tipo == b.tipo && botones[k].id == b.id && botones[k].rfon == b.rfon && botones[k].rfoff == b.rfoff) b.estado = botones[k].estado;
+      if (botones[k].tipo == b.tipo && (conCodigo || botones[k].id == b.id) && botones[k].rfon == b.rfon && botones[k].rfoff == b.rfoff) { b.estado = botones[k].estado; b.id = botones[k].id; }
     nuevos[n++] = b;
   }
   for (int i = 0; i < n; i++) botones[i] = nuevos[i];
@@ -144,7 +145,7 @@ void cargarBotonesNVS() {
 static bool esSuEnchufe(const BotonWeb& b, const Dispositivo& d) {
   if (d.ip.length() == 0) return false;
   if (b.tipo == BOTON_ESPNOW) return d.usarESPNOW && d.numBoton == b.id;
-  if (b.tipo != BOTON_RF) return false;
+  if (!esRF(b.tipo)) return false;
   // RF: solo con dos códigos distintos se sabe si se está encendiendo o apagando
   return d.usarRF && d.codigoRF && b.rfon && b.rfoff && b.rfon != b.rfoff && d.codigoRF == b.rfoff;
 }
@@ -158,7 +159,7 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
     if (!esSuEnchufe(b, d)) continue;
     if (esperandoReencender[i] || pedirReinicio[i]) return "«" + d.nombre + "» se está reiniciando ahora mismo. Espera unos segundos";
     afecta[i]   = true;
-    alimenta[i] = b.tipo == BOTON_RF ? encender : encender == d.estadoESP;
+    alimenta[i] = esRF(b.tipo) ? encender : encender == d.estadoESP;
   }
   bool antes[MAX_DISPOSITIVOS];
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) antes[i] = apagadoAdrede[i];
@@ -178,8 +179,13 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
     if (enviado == ENVIO_SI) b.estado = encender ? EST_ON : EST_OFF;
   } else {
     uint32_t cod = encender ? (b.rfon ? b.rfon : b.rfoff) : (b.rfoff ? b.rfoff : b.rfon);
-    enviado = b.tipo == BOTON_IR ? enviarIR(cod, quien) : enviarRF(cod, quien);
-    if (enviado == ENVIO_SI) b.estado = b.rfon && b.rfoff && b.rfon != b.rfoff ? (encender ? EST_ON : EST_OFF) : EST_NOSE;
+    bool dosCodigos = b.rfon && b.rfoff && b.rfon != b.rfoff, queda = encender;
+    int boton = 0;
+    enviado = b.tipo == BOTON_IR ? enviarIR(cod, quien) : enviarRF(cod, quien, dosCodigos || b.id ? encender : -1, &boton, &queda, b.tipo == BOTON_RF ? RF_POR_TABLERO : RF_POR_WATCHDOG);
+    if (enviado == ENVIO_SI) {
+      b.estado = dosCodigos || boton ? (queda ? EST_ON : EST_OFF) : EST_NOSE;
+      if (b.tipo == BOTON_RF && b.id != boton) { b.id = boton; guardarBotonesNVS(); }
+    }
   }
   if (enviado != ENVIO_SI) {
     if (enviado == ENVIO_DUDA) b.estado = EST_NOSE;

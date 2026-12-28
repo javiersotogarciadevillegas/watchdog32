@@ -138,7 +138,7 @@ const char* emisorRF() {
 // ── Pedir algo a un tablero, por orden de prioridad ──────────
 // Si uno no contesta, se prueba el siguiente. Pero si ha recibido la orden y no se sabe
 // si la ha hecho, se para: repetirla en otro podría encender y apagar.
-int pedirATablero(const String& ruta, String& quien) {
+int pedirATablero(const String& ruta, String& quien, String* respuesta) {
   if (WiFi.status() != WL_CONNECTED) { quien = "No hay WiFi"; return ENVIO_NO; }
   String fallos;
   for (int i = 0; i < numTableros; i++) {
@@ -154,28 +154,42 @@ int pedirATablero(const String& ruta, String& quien) {
     http.setConnectTimeout(1500);
     http.setTimeout(8000);
     int cod = http.GET();
-    bool ok = cod == 200 && http.getString().indexOf("\"ok\":true") >= 0;
+    String texto = cod == 200 ? http.getString() : String();
+    bool ok = texto.indexOf("\"ok\":true") >= 0;
     http.end();
-    if (ok) { quien = t.nombre; return ENVIO_SI; }
+    if (ok) { quien = t.nombre; if (respuesta) *respuesta = texto; return ENVIO_SI; }
     if (cod < 0 && cod != HTTPC_ERROR_CONNECTION_REFUSED) { quien = t.nombre + " no ha contestado a tiempo: puede que lo haya hecho o no"; return ENVIO_DUDA; }
     fallos += (fallos.length() ? "; " : "") + t.nombre + ": " +
-              (cod < 0 ? "no contesta" : cod == 401 ? "contraseña incorrecta" : cod == 404 || cod == 200 ? "su programa aún no sabe hacerlo" : "error " + String(cod));
+              (cod < 0 ? "no contesta" : cod == 401 ? "contraseña incorrecta" : cod == 404 || cod == 200 ? "hay que actualizar su programa (necesita la versión del 28/12/2026 o más nueva)" : "error " + String(cod));
   }
   quien = fallos.length() ? fallos : String("no hay ningún tablero marcado en 🧩 Periféricos");
   return ENVIO_NO;
 }
 
 // Emitir un código RF: con el emisor propio o, si no hay, con un tablero
-int enviarRF(uint32_t codigo, String& quien) {
+int enviarRF(uint32_t codigo, String& quien, int quiere, int* boton, bool* queda, int por) {
+  if (boton) *boton = 0;
   const char* propio = emisorRF();
-  if (propio[0]) {
+  if (por == RF_POR_WATCHDOG && !propio[0]) {
+    quien = "el Watchdog no tiene emisor de radiofrecuencia. Márcalo en 🧩 Periféricos, o cambia el botón a «Un TABLERO emite radiofrecuencia»";
+    return ENVIO_NO;
+  }
+  if (propio[0] && por != RF_POR_TABLERO) {
     xSemaphoreTake(ordenMutex, portMAX_DELAY);
     hwRFEnviar(codigo, ccPresente);
     xSemaphoreGive(ordenMutex);
     quien = propio;
     return ENVIO_SI;
   }
-  return pedirATablero("/rfCodigo?c=" + String(codigo), quien);
+  String r;
+  int res = pedirATablero("/rfCodigo?c=" + String(codigo) + (quiere < 0 ? String() : "&on=" + String(quiere)), quien, &r);
+  // {"ok":true,"b":9,"on":1}: el código es el del botón 9 del tablero, que queda encendido
+  int p = r.indexOf("\"b\":");
+  if (res == ENVIO_SI && p >= 0 && boton) {
+    int b = r.substring(p + 4).toInt();
+    if (b >= 1 && b <= 36) { *boton = b; if (queda) *queda = r.indexOf("\"on\":1") >= 0; }
+  }
+  return res;
 }
 
 int enviarIR(uint32_t codigo, String& quien) {

@@ -522,7 +522,7 @@ void handleApiBotones() {
   if (!checkAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
   empezarJSON();
-  String j = "{\"max\":" + String(MAX_BOTONES) + ",\"tab\":" + String(sincroOido()) + ",\"b\":[";
+  String j = "{\"max\":" + String(MAX_BOTONES) + ",\"tab\":" + String(sincroOido()) + ",\"rf\":" + (emisorRF()[0] ? "true" : "false") + ",\"b\":[";
   for (int i = 0; i < numBotones; i++) {
     const BotonWeb& b = botones[i];
     j += String(i ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(b.id);

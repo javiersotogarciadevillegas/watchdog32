@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v2.8"
+#define VERSION_WD      "v2.9"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -264,8 +264,12 @@ void   cargarPerifNVS();
 void   iniciarPerifericos();
 void   atenderPerifericos();
 const char* emisorRF();
-int    pedirATablero(const String& ruta, String& quien);
-int    enviarRF(uint32_t codigo, String& quien);              // quien = quién lo ha hecho, o por qué no
+int    pedirATablero(const String& ruta, String& quien, String* respuesta = nullptr);
+// RF_POR_CUALQUIERA: el emisor del Watchdog si lo tiene y, si no, un tablero
+enum { RF_POR_CUALQUIERA, RF_POR_TABLERO, RF_POR_WATCHDOG };
+// quien = quién lo ha hecho, o por qué no. quiere: 1 encender, 0 apagar, -1 «cambia».
+// Si lo emite un tablero y el código es de un botón suyo: boton (0 = ninguno) y cómo queda.
+int    enviarRF(uint32_t codigo, String& quien, int quiere = -1, int* boton = nullptr, bool* queda = nullptr, int por = RF_POR_CUALQUIERA);
 int    enviarIR(uint32_t codigo, String& quien);
 void   atenderAvisosEnchufe();
 bool ordenEnchufe(int idx, const Dispositivo& d, bool alimentar, bool conRF);
@@ -351,11 +355,13 @@ String titulosTexto();
 bool guardarOrdenNVS();
 
 // 🎛️ Botones (WatchdogBotones.cpp)
-enum { BOTON_ESPNOW = 0, BOTON_RF = 1, BOTON_IR = 2, BOTON_TABLERO = 3 };
+enum { BOTON_ESPNOW = 0, BOTON_RF = 1, BOTON_IR = 2, BOTON_TABLERO = 3, BOTON_RF_PROPIO = 4 };
+// BOTON_RF: el código lo emite un tablero. BOTON_RF_PROPIO: lo emite el Watchdog con su emisor.
+inline bool esRF(uint8_t tipo) { return tipo == BOTON_RF || tipo == BOTON_RF_PROPIO; }
 enum { EST_NOSE = 0, EST_OFF = 1, EST_ON = 2, EST_OFF_CONF = 3, EST_ON_CONF = 4 };
 struct BotonWeb {
   String   nombre;
-  uint8_t  tipo, id;          // id = número del enchufe ESP-NOW, o botón del tablero
+  uint8_t  tipo, id;          // id = número del enchufe ESP-NOW, o botón del tablero (en RF, el que tiene ese código; 0 = no se sabe)
   uint32_t rfon, rfoff;       // códigos RF o IR (con uno solo, la orden «cambia»)
   uint8_t  estado;            // lo último que se mandó (los ESP-NOW van en estadoID)
 };
