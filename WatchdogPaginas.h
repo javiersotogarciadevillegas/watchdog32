@@ -86,7 +86,7 @@ static const char PAG_APARATOS[] PROGMEM = CABECERA_HTML R"html(<title>📡 Apar
 <script>
 const $=i=>document.getElementById(i);let D=[];
 const C=[['nom','Nombre','text','maxlength=32'],['ip','IP','text','maxlength=64 placeholder=192.168.1.100'],['tipo','Cómo se comprueba','sel',[['0','Página web (cámaras, tableros)'],['1','Ping (cualquier aparato)'],['2','Puerto abierto']]],['pto','Puerto (80 si no sabes)','number','min=1 max=65535'],
-['uESP','📡 Reiniciar por ESP-NOW','chk'],['bot','Nº de botón / ID del enchufe','number','min=1 max=18'],['est','El relé, con el aparato funcionando, está','sel',[['1','ENCENDIDO (ON)'],['0','APAGADO (OFF)']]],
+['uESP','📡 Reiniciar por ESP-NOW','chk'],['bot','Nº de botón / ID del enchufe','number','min=1 max=255'],['est','El relé, con el aparato funcionando, está','sel',[['1','ENCENDIDO (ON)'],['0','APAGADO (OFF)']]],
 ['uRF','📻 Reiniciar por RF 433 MHz','chk'],['rf','Código RF de apagar','number','min=0 max=16777215'],['rfon','Código RF de encender (0 = el mismo)','number','min=0 max=16777215'],
 ['mFal','Fallos seguidos para actuar','number','min=1 max=10'],['tAp','Segundos apagado','number','min=1 max=60'],['tGr','Segundos que tarda en arrancar','number','min=10 max=300'],['mac','MAC (solo para apuntarla)','text','maxlength=17']];
 function pinta(){$('lista').innerHTML='';D.forEach((d,i)=>{const t=document.createElement('details');t.id='a'+i;t.open=false;const s=document.createElement('summary');t.append(s);
@@ -110,8 +110,8 @@ if(val(i,'uRF')&&+val(i,'rf')&&!+val(i,'rfon'))a.push('Con un solo código RF no
 t.querySelector('p.malo').textContent=a.length?'⚠️ '+a.join(' '):''}
 async function cargar(){D=await(await fetch('/api/dispositivos',{cache:'no-store'})).json();pinta()}
 cargar().then(()=>$('msg').textContent='Toca un aparato para abrirlo. Los cambiados llevan ✏️ hasta que guardes.').then(()=>{if(location.hash=='#nuevo'){history.replaceState(0,'','/dispositivos');nuevo()}}).catch(()=>$('msg').textContent='❌ No se pudo leer la lista');
-$('guardar').onclick=async()=>{const p=new URLSearchParams();let n=0;D.forEach((_,i)=>{if(!cambiado(i))return;n++;['act',...C.map(c=>c[0])].forEach(c=>{const v=val(i,c);if(v!==false)p.set('d'+i+'_'+c,v===true?1:v)})});
-if(!n){$('msg').textContent='No hay cambios que guardar.';return}$('guardar').disabled=true;try{const r=await fetch('/guardarDispositivos',{method:'POST',body:p});if(!r.ok)throw 0;await cargar();$('msg').textContent='✅ Guardado ('+n+')';}catch(e){$('msg').textContent='❌ No se pudo guardar'}$('guardar').disabled=false};
+$('guardar').onclick=async()=>{const lotes=[];let n=0,p;D.forEach((_,i)=>{if(!cambiado(i))return;if(n++%8==0)lotes.push(p=new URLSearchParams());['act',...C.map(c=>c[0])].forEach(c=>{const v=val(i,c);if(v!==false)p.set('d'+i+'_'+c,v===true?1:v)})});
+if(!n){$('msg').textContent='No hay cambios que guardar.';return}$('guardar').disabled=true;try{for(const l of lotes){const r=await fetch('/guardarDispositivos',{method:'POST',body:l});if(!r.ok)throw 0}await cargar();$('msg').textContent='✅ Guardado ('+n+')';}catch(e){$('msg').textContent='❌ No se pudo guardar todo. Vuelve a abrir esta página y mira qué falta.'}$('guardar').disabled=false};
 window.onbeforeunload=e=>{if(D.some((_,i)=>$('a'+i)&&cambiado(i)))e.preventDefault()};
 </script></body></html>)html";
 

@@ -15,7 +15,9 @@ Vigilante de red autónomo. Su misión es comprobar que tus dispositivos (cámar
 
 La configuración de la versión anterior se conserva, y las copias `.json` antiguas se pueden importar.
 
-**v2.0.1:** botones ➕ Añadir aparato (en el panel y en 📡 Aparatos) y 🗑️ Quitar. Caben 16.
+**v2.0.1:** botones ➕ Añadir aparato (en el panel y en 📡 Aparatos) y 🗑️ Quitar.
+
+**v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
 ## Cómo funciona
 

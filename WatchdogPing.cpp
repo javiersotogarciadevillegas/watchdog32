@@ -318,7 +318,7 @@ void ejecutarCicloPing() {
     } else if (vivo && teniaFallos > 0) {
       anadirLog(d.nombre, "✅ Recuperado solo tras " + String(teniaFallos) + (teniaFallos == 1 ? " fallo" : " fallos"));
     }
-    vTaskDelay(pdMS_TO_TICKS(300));
+    vTaskDelay(pdMS_TO_TICKS(100));
   }
 
   // ── 2) ¿Es la red? ────────────────────────────────────────

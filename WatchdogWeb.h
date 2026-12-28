@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v2.0.1"
+#define VERSION_WD      "v2.1"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -21,7 +21,7 @@
 // ============================================================
 #define RF_TX_PIN       4       // GPIO4 — FS1000A transmisor RF 433MHz
 #define LED_PIN         2       // GPIO2 — LED interno ESP32
-#define MAX_DISPOSITIVOS 16     // Máximo de dispositivos vigilados
+#define MAX_DISPOSITIVOS 50     // Máximo de dispositivos vigilados
 #define MAX_LOG         60      // Entradas del registro en pantalla (en la flash se guardan muchas más)
 
 // ============================================================
@@ -56,7 +56,7 @@
 #define NVS_NAMESPACE   "watchdog"
 
 // Límites de los campos (los mismos que en el formulario web)
-#define MAX_BOTON       18
+#define MAX_BOTON       255     // el máximo que admiten los receptores
 #define MAX_FALLOS_LIM  10
 #define MAX_T_APAGADO   60
 #define MIN_T_GRACIA    10
@@ -83,7 +83,7 @@
 #define OTA_HOSTNAME    "watchdog32"
 
 // Tamaño máximo del fichero JSON que se puede importar
-#define MAX_IMPORT_BYTES 16384
+#define MAX_IMPORT_BYTES 32768
 
 // ============================================================
 // CONFIGURACIÓN MULTI-RED WIFI
@@ -117,7 +117,7 @@ struct Dispositivo {
   String   nombre;          // Nombre descriptivo
   String   ip;              // IP a vigilar (HTTP /status)
   uint8_t  mac[6];          // MAC ESP-NOW destino
-  uint8_t  numBoton;        // Número de botón del tablero (1-18)
+  uint8_t  numBoton;        // Número de botón del tablero (1-255)
   bool     estadoESP;       // Estado NORMAL del relé (alimentación conectada)
   // Para APAGAR: se envía !estadoESP — Para ENCENDER: se envía estadoESP
   // Ejemplo: relé normalmente ON para alimentar → estadoESP=true
@@ -274,7 +274,7 @@ void handleAyuda();        // GET  /ayuda — página de documentación
 // PROTOTIPOS — WatchdogNVS.cpp
 // ============================================================
 void cargarTodoNVS();
-void guardarDispositivoNVS(int idx);
+bool guardarDispositivoNVS(int idx);
 void guardarRedWiFiNVS(int slot);
 void guardarWiFiPrefNVS();
 void guardarConfigNVS();

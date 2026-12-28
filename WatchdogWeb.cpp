@@ -41,13 +41,28 @@ void handleDispositivos() { paginaFija(PAG_APARATOS); }
 void handleUpdate()       { paginaFija(PAG_UPDATE); }
 void handleAyuda()        { paginaFija(PAG_AYUDA); }
 
+// Respuestas largas (con 50 aparatos son unos 15 KB): se mandan por trozos,
+// para no necesitar toda esa memoria de golpe.
+static void empezarJSON() {
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json; charset=utf-8", "");
+}
+static void mandarTrozo(String& j, bool fin = false) {
+  if (j.length() < 1200 && !fin) return;
+  if (j.length()) server.sendContent(j);
+  j = "";
+  if (fin) server.sendContent("");
+}
+
 // ============================================================
 // DATOS DE LOS APARATOS (para la página 📡 Aparatos)
 // ============================================================
 void handleApiDispositivos() {
   if (!checkAuth()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  empezarJSON();
   String j = "[";
-  j.reserve(4600);
+  j.reserve(1800);
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     const Dispositivo& d = dispositivos[i];
     if (i) j += ",";
@@ -56,10 +71,10 @@ void handleApiDispositivos() {
     j += ",\"rf\":" + String(d.codigoRF) + ",\"rfon\":" + String(d.codigoRFon);
     j += ",\"uESP\":" + String(d.usarESPNOW ? "true" : "false") + ",\"uRF\":" + String(d.usarRF ? "true" : "false") + ",\"act\":" + String(d.activo ? "true" : "false");
     j += ",\"mFal\":" + String(d.maxFallos) + ",\"tAp\":" + String(d.tApagado) + ",\"tGr\":" + String(d.tGracia) + "}";
+    mandarTrozo(j);
   }
   j += "]";
-  server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json; charset=utf-8", j);
+  mandarTrozo(j, true);
 }
 
 // ============================================================
@@ -68,6 +83,7 @@ void handleApiDispositivos() {
 void handleGuardarDispositivos() {
   if (!checkAuth()) return;
   int guardados = 0;
+  bool cabe = true;
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     String pre = "d" + String(i) + "_";
     if (!server.hasArg(pre + "nom")) continue;
@@ -104,12 +120,12 @@ void handleGuardarDispositivos() {
     xSemaphoreGive(watchdogMutex);
 
     // 3. Guardar en NVS (fuera del mutex, tarda un poco)
-    guardarDispositivoNVS(i);
+    if (!guardarDispositivoNVS(i)) { cabe = false; anadirLog(d.nombre, "❌ No se ha podido guardar en la memoria: se perderá al reiniciar"); }
     if (huecoNuevo) guardarContadoresNVS();
     guardados++;
   }
   if (guardados) anadirLog("SISTEMA", "Aparatos cambiados desde la web: " + String(guardados));
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.send(cabe ? 200 : 500, "application/json", cabe ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
 // ============================================================
@@ -374,8 +390,10 @@ static uint32_t restanS(unsigned long desde, unsigned long dura) {
 
 void handleEstado() {
   if (!checkAuth()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  empezarJSON();
   String j = "{\"uptime\":\"" + formatUptime(millis()) + "\",\"ver\":\"" VERSION_WD "\",\"ip\":\"" + WiFi.localIP().toString() + "\"";
-  j.reserve(4000);
+  j.reserve(1800);
   j += ",\"ssid\":\"" + jsonEscape(WiFi.SSID()) + "\",\"rssi\":" + String(WiFi.RSSI()) + ",\"canal\":" + String(WiFi.channel());
   j += ",\"red\":" + String(estadoRed) + ",\"clave1234\":" + String(cfgWebPass == "1234" ? "true" : "false");
   j += ",\"pausa\":" + String(restanS(pausaTodoDesde, pausaTodoMs)) + ",\"arranque\":" + String(restanS(0, ESPERA_ARRANQUE_MS)) + ",\"aps\":[";
@@ -396,10 +414,10 @@ void handleEstado() {
     j += ",\"uok\":\"" + (tiempoUltimoOK[i] ? "hace " + formatUptime(millis() - tiempoUltimoOK[i]) : String("—")) + "\"";
     j += ",\"tot\":" + String(reiniciosTotales[i]) + ",\"fecha\":\"" + fecha + "\",\"enchufe\":" + String(confirmado[i]);
     j += ",\"metodo\":" + String(d.usarESPNOW || (d.usarRF && d.codigoRF) ? "true" : "false") + ",\"pausa\":" + String(restanS(pausaDesde[i], pausaMs[i])) + "}";
+    mandarTrozo(j);
   }
   j += "]}";
-  server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json; charset=utf-8", j);
+  mandarTrozo(j, true);
 }
 
 // ============================================================
@@ -501,6 +519,8 @@ void handleUpdateFin() {
 void handleExportNVS() {
   if (!checkAuth()) return;
 
+  server.sendHeader("Content-Disposition", "attachment; filename=\"watchdog_config.json\"");
+  empezarJSON();
   String json = "{\n";
 
   // ── Config global ─────────────────────────────────────────
@@ -531,32 +551,30 @@ void handleExportNVS() {
   // ── Dispositivos ──────────────────────────────────────────
   json += "  \"dispositivos\": [\n";
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
-    json += "    {\n";
-    json += "      \"nombre\": \""    + jsonEscape(dispositivos[i].nombre) + "\",\n";
-    json += "      \"ip\": \""        + jsonEscape(dispositivos[i].ip)     + "\",\n";
-    json += "      \"mac\": \""       + macToString(dispositivos[i].mac) + "\",\n";
-    json += "      \"numBoton\": "    + String(dispositivos[i].numBoton)  + ",\n";
-    json += "      \"estadoESP\": "   + String(dispositivos[i].estadoESP  ? "true" : "false") + ",\n";
-    json += "      \"codigoRF\": "    + String(dispositivos[i].codigoRF)  + ",\n";
-    json += "      \"usarESPNOW\": "  + String(dispositivos[i].usarESPNOW ? "true" : "false") + ",\n";
-    json += "      \"usarRF\": "      + String(dispositivos[i].usarRF     ? "true" : "false") + ",\n";
-    json += "      \"activo\": "      + String(dispositivos[i].activo     ? "true" : "false") + ",\n";
-    json += "      \"maxFallos\": "   + String(dispositivos[i].maxFallos) + ",\n";
-    json += "      \"tApagado\": "    + String(dispositivos[i].tApagado)  + ",\n";
-    json += "      \"codigoRFon\": "  + String(dispositivos[i].codigoRFon) + ",\n";
-    json += "      \"tipo\": "        + String(dispositivos[i].tipo)      + ",\n";
-    json += "      \"puerto\": "      + String(dispositivos[i].puerto)    + ",\n";
-    json += "      \"tGracia\": "     + String(dispositivos[i].tGracia)   + "\n";
-    json += "    }";
+    json += "    {";
+    json += "\"nombre\": \""    + jsonEscape(dispositivos[i].nombre) + "\",";
+    json += "\"ip\": \""        + jsonEscape(dispositivos[i].ip)     + "\",";
+    json += "\"mac\": \""       + macToString(dispositivos[i].mac) + "\",";
+    json += "\"numBoton\": "    + String(dispositivos[i].numBoton)  + ",";
+    json += "\"estadoESP\": "   + String(dispositivos[i].estadoESP  ? "true" : "false") + ",";
+    json += "\"codigoRF\": "    + String(dispositivos[i].codigoRF)  + ",";
+    json += "\"usarESPNOW\": "  + String(dispositivos[i].usarESPNOW ? "true" : "false") + ",";
+    json += "\"usarRF\": "      + String(dispositivos[i].usarRF     ? "true" : "false") + ",";
+    json += "\"activo\": "      + String(dispositivos[i].activo     ? "true" : "false") + ",";
+    json += "\"maxFallos\": "   + String(dispositivos[i].maxFallos) + ",";
+    json += "\"tApagado\": "    + String(dispositivos[i].tApagado)  + ",";
+    json += "\"codigoRFon\": "  + String(dispositivos[i].codigoRFon) + ",";
+    json += "\"tipo\": "        + String(dispositivos[i].tipo)      + ",";
+    json += "\"puerto\": "      + String(dispositivos[i].puerto)    + ",";
+    json += "\"tGracia\": "     + String(dispositivos[i].tGracia);
+    json += "}";
     if (i < MAX_DISPOSITIVOS - 1) json += ",";
     json += "\n";
+    mandarTrozo(json);
   }
   json += "  ]\n";
   json += "}\n";
-
-  // Forzar descarga como fichero
-  server.sendHeader("Content-Disposition", "attachment; filename=\"watchdog_config.json\"");
-  server.send(200, "application/json", json);
+  mandarTrozo(json, true);
 
   Serial.println("📥 Config NVS exportada como JSON");
 }

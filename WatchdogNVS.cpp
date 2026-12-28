@@ -51,10 +51,10 @@ void guardarConfigNVS() {
 // GUARDAR UN DISPOSITIVO — UNA SOLA CLAVE POR DISPOSITIVO
 // Formato: "nombre|ip|mac|numBoton|estadoESP|codigoRF|usarESP|usarRF|activo|maxFallos|tApagado|tGracia"
 // v2.0 añade al final "|codigoRFon|tipo|puerto" (lo guardado con versiones anteriores sigue valiendo)
-// Esto reduce de 11 claves a 1 — de 176 entradas a 16 en total
+// Los huecos vacíos no se guardan (la memoria NVS es pequeña). Devuelve false si no ha cabido.
 // ============================================================
-void guardarDispositivoNVS(int idx) {
-  if (idx < 0 || idx >= MAX_DISPOSITIVOS) return;
+bool guardarDispositivoNVS(int idx) {
+  if (idx < 0 || idx >= MAX_DISPOSITIVOS) return false;
 
   // Serializar todo el dispositivo en un string delimitado por |
   String data = dispositivos[idx].nombre                              + "|";
@@ -73,17 +73,24 @@ void guardarDispositivoNVS(int idx) {
   data +=       String(dispositivos[idx].tipo)                       + "|";
   data +=       String(dispositivos[idx].puerto);
 
-  String key = "dev" + String(idx); // clave: dev0, dev1 ... dev15
+  String key = "dev" + String(idx); // clave: dev0, dev1 ... dev49
 
   if (!prefs.begin(NVS_NAMESPACE, false)) {
     Serial.printf("❌ NVS: no se pudo abrir para dispositivo %d\n", idx);
-    return;
+    return false;
   }
-  bool ok = prefs.putString(key.c_str(), data) > 0;
+  bool ok = true;
+  if (dispositivos[idx].nombre.length() == 0 && dispositivos[idx].ip.length() == 0) {
+    if (prefs.isKey(key.c_str())) ok = prefs.remove(key.c_str());
+    prefs.end();
+    return ok;
+  }
+  ok = prefs.putString(key.c_str(), data) > 0;
   prefs.end();
 
   if (ok) Serial.printf("✅ Dispositivo %d guardado en NVS (%d bytes)\n", idx, data.length());
   else    Serial.printf("⚠️ NVS: dispositivo %d no se pudo guardar\n", idx);
+  return ok;
 }
 
 // ============================================================
@@ -163,17 +170,18 @@ void cargarDispositivoNVS(int idx) {
 // apagado, al volver el Watchdog lo sabe y le devuelve la corriente.
 // Usan su propio Preferences porque se llaman desde la tarea de vigilancia.
 // ============================================================
+static_assert(MAX_DISPOSITIVOS <= 64, "los pendientes se guardan en 64 bits");
 void guardarPendientesNVS() {
-  uint32_t m = 0, r = 0;
+  uint64_t m = 0, r = 0;
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     if (!esperandoReencender[i]) continue;
-    m |= 1UL << i;
-    if (rfUsada[i]) r |= 1UL << i;
+    m |= 1ULL << i;
+    if (rfUsada[i]) r |= 1ULL << i;
   }
   Preferences p;
   if (!p.begin("wdestado", false)) return;
-  p.putUInt("pend", m);
-  p.putUInt("pendrf", r);
+  p.putBytes("pend64", &m, sizeof(m));
+  p.putBytes("pendrf64", &r, sizeof(r));
   p.end();
 }
 
@@ -188,14 +196,19 @@ void guardarContadoresNVS() {
 void cargarPendientesNVS() {
   Preferences p;
   if (!p.begin("wdestado", true)) return;   // la primera vez no existe
-  uint32_t m = p.getUInt("pend", 0), r = p.getUInt("pendrf", 0);
-  if (p.getBytesLength("tot") == sizeof(reiniciosTotales)) p.getBytes("tot", reiniciosTotales, sizeof(reiniciosTotales));
-  if (p.getBytesLength("fecha") == sizeof(fechaReinicio))  p.getBytes("fecha", fechaReinicio, sizeof(fechaReinicio));
+  uint64_t m = 0, r = 0;
+  if (p.isKey("pend64")) { p.getBytes("pend64", &m, sizeof(m)); p.getBytes("pendrf64", &r, sizeof(r)); }
+  else { m = p.getUInt("pend", 0); r = p.getUInt("pendrf", 0); }   // guardado por la v2.0 (16 aparatos)
+  // Lo guardado puede ser de cuando cabían menos aparatos: se lee lo que haya
+  size_t n = p.isKey("tot") ? p.getBytesLength("tot") : 0;
+  if (n > 0 && n <= sizeof(reiniciosTotales)) p.getBytes("tot", reiniciosTotales, n);
+  n = p.isKey("fecha") ? p.getBytesLength("fecha") : 0;
+  if (n > 0 && n <= sizeof(fechaReinicio)) p.getBytes("fecha", fechaReinicio, n);
   p.end();
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
-    if (!(m & (1UL << i))) continue;
+    if (!(m & (1ULL << i))) continue;
     esperandoReencender[i] = true;
-    rfUsada[i]      = r & (1UL << i);
+    rfUsada[i]      = (r & (1ULL << i)) != 0;
     tiempoApagado[i] = millis();
     tApagadoReal[i]  = 3;                   // casi enseguida
     anadirLog(dispositivos[i].nombre, "⚡ Estaba apagado cuando el Watchdog se reinició: se le devuelve la corriente");
@@ -275,7 +288,7 @@ void migrarNVSsiNecesario() {
 }
 
 // ============================================================
-// CARGAR TODO DESDE NVS (config + 16 dispositivos)
+// CARGAR TODO DESDE NVS (config + dispositivos)
 // ============================================================
 void cargarTodoNVS() {
   cargarConfigNVS();

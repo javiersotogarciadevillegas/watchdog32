@@ -279,7 +279,7 @@
     <span class="badge badge-green">ESP-NOW</span>
     <span class="badge badge-yellow">RF 433MHz</span>
     <span class="badge badge-blue">HTTP Ping</span>
-    <span class="badge badge-green">16 dispositivos</span>
+    <span class="badge badge-green">50 dispositivos</span>
     <span class="badge badge-yellow">Servidor web propio</span>
   </div>
 
@@ -307,7 +307,7 @@
     <a href="#hardware"><span>02</span> Hardware necesario</a>
     <a href="#flujo"><span>03</span> Cómo funciona — flujo completo</a>
     <a href="#estados"><span>04</span> Estados de los dispositivos</a>
-    <a href="#config-dispositivos"><span>05</span> Configuración de dispositivos (tabla de 16)</a>
+    <a href="#config-dispositivos"><span>05</span> Configuración de dispositivos (hasta 50)</a>
     <a href="#config-global"><span>06</span> Configuración global</a>
     <a href="#nvs"><span>07</span> Memoria NVS — qué se guarda</a>
     <a href="#web-rutas"><span>08</span> Páginas web disponibles</a>
@@ -377,7 +377,7 @@
         <div class="flow-num">1</div>
         <div class="flow-content">
           <h4>Inicialización</h4>
-          <p>Enciende el LED de estado, carga los 16 dispositivos y la configuración global desde NVS. Si es la primera vez, usa los valores por defecto del código.</p>
+          <p>Enciende el LED de estado, carga los dispositivos y la configuración global desde NVS. Si es la primera vez, usa los valores por defecto del código.</p>
         </div>
       </div>
       <div class="flow-step">
@@ -512,7 +512,7 @@
   <!-- 05 CONFIGURACIÓN DISPOSITIVOS -->
   <div class="section" id="config-dispositivos">
     <h2>📡 Configuración de dispositivos</h2>
-    <p>La página principal muestra una tabla con los 16 slots de dispositivos. Cada fila tiene los siguientes campos configurables:</p>
+    <p>La página principal muestra una tabla con los dispositivos. Cada fila tiene los siguientes campos configurables:</p>
 
     <table>
       <thead>
@@ -738,7 +738,7 @@
     <div class="ruta">
       <span class="ruta-method get">GET</span>
       <span class="ruta-path">/</span>
-      <span class="ruta-desc">Página principal — tabla de 16 dispositivos, estado en tiempo real, botones de navegación</span>
+      <span class="ruta-desc">Página principal — lista de dispositivos, estado en tiempo real, botones de navegación</span>
     </div>
     <div class="ruta">
       <span class="ruta-method post">POST</span>
@@ -817,7 +817,7 @@
         <tr><td>DEF_T_GRACIA</td><td>20 seg</td><td>Tiempo de gracia tras reinicio</td></tr>
         <tr><td>RF_TX_PIN</td><td>GPIO 4</td><td>Pin del transmisor FS1000A</td></tr>
         <tr><td>LED_PIN</td><td>GPIO 2</td><td>LED de estado interno</td></tr>
-        <tr><td>MAX_DISPOSITIVOS</td><td>16</td><td>Número máximo de dispositivos</td></tr>
+        <tr><td>MAX_DISPOSITIVOS</td><td>50</td><td>Número máximo de dispositivos</td></tr>
         <tr><td>MAX_LOG</td><td>20</td><td>Entradas máximas en el log</td></tr>
       </tbody>
     </table>
@@ -843,7 +843,7 @@
         </tr>
         <tr>
           <td>WatchdogNVS.cpp</td>
-          <td>Gestión de memoria NVS: carga y guarda configuración global y los 16 dispositivos. Namespace <code>"watchdog"</code>.</td>
+          <td>Gestión de memoria NVS: carga y guarda configuración global y los dispositivos. Namespace <code>"watchdog"</code>.</td>
         </tr>
         <tr>
           <td>WatchdogPing.cpp</td>

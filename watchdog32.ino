@@ -413,13 +413,10 @@ void setup() {
   rf.setPulseLength(350);
   Serial.println("✅ RF 433MHz iniciado en GPIO" + String(RF_TX_PIN));
 
-  // 11. Pre-registrar peers ESP-NOW
-  for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
-    if (dispositivos[i].activo && dispositivos[i].usarESPNOW) {
-      bool ok = registrarPeer(dispositivos[i].mac);
-      Serial.printf("📡 Peer %s: %s\n", dispositivos[i].nombre.c_str(), ok ? "OK" : "FALLO");
-    }
-  }
+  // 11. Las órdenes se mandan «a todos» (broadcast): basta con apuntar esa dirección.
+  //     (El ESP32 solo admite 20; apuntar la MAC de cada aparato las agotaría)
+  const uint8_t aTodos[6] = {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF};
+  if (!registrarPeer(aTodos)) Serial.println("❌ ESP-NOW: no se pudo preparar el envío a los enchufes");
 
   // 12. Iniciar servidor web y OTA
   iniciarServidorWeb();
