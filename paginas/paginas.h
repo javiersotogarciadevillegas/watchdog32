@@ -298,11 +298,21 @@ static const char PAG_AYUDA[] PROGMEM = CABECERA_HTML R"html(<title>📖 Ayuda</
 <div class="card"><h2>📻 Radiofrecuencia sin emisor</h2><p>Si en 🧩 Periféricos no hay emisor marcado, el Watchdog pide a un tablero que mande el código. El tablero necesita un programa que sepa hacerlo; si no, en 📋 Registro sale «su programa aún no sabe hacerlo». El tipo de botón <b>Pulsar un botón de un tablero</b> funciona ya con los tableros desde la V_31_14.</p></div>
 <div class="card"><h2>🏷️ Grupos y 📷 foto</h2><p>En Aparatos, pulsa <b>Añadir título de grupo</b> y arrastra debajo los aparatos de ese grupo. «Ordenar por IP» ordena dentro de cada grupo. La foto se pone abajo del todo en el panel; no va en la copia de seguridad.</p></div>
 <div class="card"><h2>🧪 Pruébalo antes de fiarte</h2><p>En el panel pulsa <b>🔄 Reiniciar</b> en cada aparato con el aparato funcionando. Si el enchufe no corta la corriente, el Watchdog se da cuenta y lo dice en el registro.</p></div>
+<div class="card" id="bloqueo" style="border:2px solid #e53935"><h2>🔒 Bloquear la placa: no tiene vuelta atrás</h2>
+<p><b>Este programa no lleva bloqueo.</b> Tu placa se puede volver a grabar siempre que quieras. El bloqueo está aparte, en el repositorio WATCHDOG_VS (VS Code).<b></b></p>
+<p style="margin-top:8px"><b>⚠️ Una placa bloqueada se queda bloqueada para siempre.</b> Al bloquearla se queman unos fusibles dentro del chip. El programa se puede cambiar por otro; los fusibles, no.</p>
+<div class="tbl" style="margin-top:8px"><table><tr><th>¿Qué se puede hacer?</th><th>Placa normal</th><th>Bloqueo de pruebas</th><th>Bloqueo definitivo (aún sin hacer)</th></tr>
+<tr><td>Copiar el programa leyendo el chip</td><td>Sí</td><td>Solo se leen datos revueltos, pero aún no protege del todo</td><td>No</td></tr>
+<tr><td>Grabar otro programa por USB</td><td>Sí</td><td>Sí, con una orden especial</td><td>No</td></tr>
+<tr><td>Actualizar en <code>/update</code></td><td>Sí</td><td>Solo programas firmados con tu clave</td><td>Solo programas firmados con tu clave</td></tr>
+<tr><td>Volver a dejarla como nueva</td><td>Sí</td><td><b>No</b></td><td><b>No</b></td></tr></table></div>
+<ul style="padding-left:20px;margin-top:8px"><li>Pruébalo antes en una placa suelta que no te importe perder.</li><li>Guarda <b>dos copias</b> de tu clave de firma (<code>clave_firma.pem</code>). Si la pierdes, no podrás volver a actualizar esa placa por <code>/update</code>.</li><li>No la desenchufes mientras se bloquea (el primer minuto y medio): puede quedar inservible.</li></ul></div>
 <div class="card"><h2>❓ Problemas</h2><div class="tbl"><table><tr><th>Lo que ves</th><th>Qué mirar</th></tr>
 <tr><td>El enchufe no confirma</td><td>Canal, nº de botón o receptor antiguo (confirman desde su v2.3)</td></tr>
 <tr><td>«El enchufe NO ha cortado»</td><td>Nº de botón equivocado, o ON/OFF al revés</td></tr>
 <tr><td>«Responde al ping, pero no su página»</td><td>La cámara está medio colgada o muy ocupada. Si es un aparato sin página web, ponlo en «Ping»</td></tr>
 <tr><td>Se reinicia dos veces seguidas</td><td>Sube los «segundos que tarda en arrancar»</td></tr>
+<tr><td>La luz del tablero se enciende y a los 4 segundos se apaga</td><td>El tablero no ha oído la confirmación del enchufe. Desde la v2.8 el Watchdog se la repite. Si sigue pasando, mira la cobertura y el canal</td></tr>
 <tr><td>No entras en la web</td><td>Busca con el móvil la WiFi <code>Watchdog32-Config</code> y entra en <code>http://192.168.4.1</code></td></tr></table></div></div>
 </body></html>)html";
 #endif

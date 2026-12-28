@@ -97,9 +97,10 @@ void OnDataRecv(const esp_now_recv_info_t* info, const uint8_t* datos, int len) 
     // Una orden de un tablero, la Alexa...: sirve para saber cómo han quedado los enchufes
     int32_t v;
     memcpy(&v, datos, sizeof(v));
-    if (v >= 1 && v <= 510) apuntarEstado((v + 1) / 2, v % 2, false);
+    if (v >= 1 && v <= 510) { luzOrden((v + 1) / 2, v % 2); apuntarEstado((v + 1) / 2, v % 2, false); }
     return;
   }
+  luzConfirmada(datos[1], datos[2]);
   apuntarEstado(datos[1], datos[2], true);
   if (datos[1] != ackId) avisoEnchufe[datos[1]] = datos[2] ? 2 : 1;   // lo ha cambiado otro (un tablero, la Alexa...)
   if (datos[1] == ackId && datos[2] == ackEstado) ackLlego = true;
@@ -192,7 +193,9 @@ bool enviarESPNOWseguro(int controlValue, bool* confirma) {
   ackEstado = controlValue % 2;
   bool enviado = false;
   for (int ronda = 0; ronda < 3 && !ackLlego; ronda++) {
-    for (int c = 0; c < 3; c++) { enviado |= enviarESPNOW(controlValue); delay(30); }
+    // Copias muy juntas (8 ms, como los tableros). Con 30 ms, la última llegaba DESPUÉS de
+    // la confirmación del enchufe: el tablero volvía a esperarla y apagaba la luz a los 4 s
+    for (int c = 0; c < 3; c++) { luzOrden(ackId, ackEstado); enviado |= enviarESPNOW(controlValue); delay(8); }
     for (int t = 0; t < 70 && !ackLlego; t++) delay(10);
   }
   *confirma = ackLlego;

@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v2.7"
+#define VERSION_WD      "v2.8"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -374,6 +374,8 @@ String pulsarAparato(int i, bool corriente, bool* confirma, String& aviso);   //
 // 🔄 Estado compartido con los tableros (WatchdogSincro.cpp)
 void    sincroCambio(int id, bool on);
 bool    sincroRecibir(const uint8_t* d, int len);
+void    luzOrden(int id, bool on);
+void    luzConfirmada(int id, bool on);
 long    sincroOido();
 void    cargarSincro();
 void    atenderSincro();

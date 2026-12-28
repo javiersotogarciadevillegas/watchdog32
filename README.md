@@ -19,6 +19,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v2.8:** la luz de los botones del tablero ya no se apaga sola a los 4 segundos. El tablero espera la confirmación del enchufe y a veces se la perdía, sobre todo si la orden salía del Watchdog; entonces apagaba su luz y el Watchdog lo copiaba. Ahora las copias de la orden van seguidas (cada 8 ms), el Watchdog repite a los tableros la confirmación del enchufe (nunca una inventada) y corrige al tablero que diga «apagado» sin que nadie lo haya apagado. En la Ayuda, apartado nuevo sobre el bloqueo de la placa.
+
 **v2.7:** el panel dice si el dato es seguro («¿Es seguro?»). Si no lo es, pone ❔ y el motivo: un solo fallo, WiFi flojo que va y viene, router caído, dato antiguo, algo encendido con esa IP que no contesta, o un enchufe que no ha confirmado la orden.
 
 **v2.6:** en 📡 Aparatos la bolita dice si el aparato está encendido de verdad (antes solo decía si se vigilaba). Botón 🔎 Comprobar ahora (ping, página y ARP, con la MAC). Forma nueva de comprobar «Que esté en la red», para ordenadores con cortafuegos. Los que llevan mucho apagados se miran deprisa y no retrasan a los demás. Si se apaga un aparato a propósito y sigue contestando, avisa.
