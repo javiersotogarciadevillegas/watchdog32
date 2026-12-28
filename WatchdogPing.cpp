@@ -243,6 +243,7 @@ void actuarSobreDispositivo(int idx, const String& motivo) {
   tiempoApagado[idx]       = millis();
   tApagadoReal[idx]        = seg;
   rfUsada[idx]             = d.usarRF && d.codigoRF != 0;
+  rfFalta[idx]             = false;
   confirmado[idx]          = 0;
   if (reiniciosSeguidos[idx] < 255) reiniciosSeguidos[idx]++;
   if (reiniciosTotales[idx] < 65535) reiniciosTotales[idx]++;

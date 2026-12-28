@@ -6,7 +6,7 @@
 #include <Arduino.h>
 
 #define CABECERA_HTML "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><link rel='stylesheet' href='/estilo.css?v3'>"
-#define MENU_HTML "<nav class='nav'><a href='/'>🏠 Panel</a><a href='/dispositivos'>📡 Aparatos</a><a href='/botones'>🎛️ Botones</a><a href='/log'>📋 Registro</a><a href='/configWiFi'>📶 WiFi</a><a href='/config'>⚙️ Config</a><a href='/update'>⬆️ Actualizar</a><a href='/ayuda'>📖 Ayuda</a></nav>"
+#define MENU_HTML "<nav class='nav'><a href='/'>🏠 Panel</a><a href='/dispositivos'>📡 Aparatos</a><a href='/botones'>🎛️ Botones</a><a href='/perifericos'>🧩 Periféricos</a><a href='/log'>📋 Registro</a><a href='/configWiFi'>📶 WiFi</a><a href='/config'>⚙️ Config</a><a href='/update'>⬆️ Actualizar</a><a href='/ayuda'>📖 Ayuda</a></nav>"
 
 static const char CSS_FICHERO[] PROGMEM = R"css(
 *{box-sizing:border-box;margin:0;padding:0}
@@ -116,7 +116,7 @@ const l=Math.min(m.naturalWidth,m.naturalHeight);let b;for(const [t,q] of [[480,
 const f=new FormData();f.append('foto',b,'foto.jpg');const r=await fetch('/foto',{method:'POST',body:f});if(!r.ok)throw Error(await r.text());$('fotoMsg').textContent='✅ Foto guardada';ver()}catch(x){$('fotoMsg').textContent='❌ '+(x.message||'No se pudo subir')}URL.revokeObjectURL(u)};
 async function colocado(){const r=await fetch('/accion',{method:'POST',body:new URLSearchParams({a:'orden',v:[...$('aps').children].map(e=>e.dataset.i).join()})}).catch(()=>0);if(!r||!r.ok)alert('No se pudo guardar el orden');html='';ver()}
 async function ver(){if(llevando)return;let d;try{const r=await fetch('/estado',{cache:'no-store'});if(!r.ok)throw 0;d=await r.json();if(llevando)return}catch(e){$('barra').textContent='📴 El Watchdog no contesta. Reintentando...';return}
-$('barra').innerHTML='';[['IP ',d.ip],['  ·  WiFi ',d.ssid+' ('+d.rssi+' dBm)'],['  ·  Canal ',d.canal],['  ·  Encendido ',d.uptime],['  ·  ',d.ver]].forEach(p=>{$('barra').append(p[0],E('span','',p[1]))});
+$('barra').innerHTML='';[['IP ',d.ip],['  ·  WiFi ',d.ssid+' ('+d.rssi+' dBm)'],['  ·  Canal ',d.canal],['  ·  Encendido ',d.uptime],['  ·  ',d.ver],...(d.temp?[['  ·  🌡️ ',d.temp.length?d.temp[0].toFixed(1).replace('.',',')+' °C, humedad '+d.temp[1]+' %':'sin lectura']]:[])].forEach(p=>{$('barra').append(p[0],E('span','',p[1]))});
 $('avisos').innerHTML='';const av=[];if(d.clave1234)av.push('⚠️ Sigues con la contraseña de fábrica 1234. Cámbiala en ⚙️ Config.');
 if(d.red==1)av.push('🌐 El router no contesta: no se reinicia nada hasta que vuelva.');if(d.red==2)av.push('🌐 Han caído varios aparatos a la vez: parece un fallo de la red. Se espera un rato antes de reiniciar nada.');
 if(d.arranque>0)av.push('🛡️ Recién encendido: no se reinicia nada hasta dentro de '+d.arranque+' s.');av.forEach(t=>$('avisos').append(E('div','aviso',t)));
@@ -190,27 +190,66 @@ static const char PAG_BOTONES[] PROGMEM = CABECERA_HTML R"html(<title>🎛️ Bo
 <div class="fila" style="justify-content:center;position:sticky;bottom:0;background:#0f172a;padding:12px"><button id="edita">✏️ Crear y cambiar botones</button><button class="btn-blue" id="mas" hidden>➕ Añadir botón</button><button class="btn-green" id="guarda" hidden>💾 Guardar</button><button id="deja" hidden>Cancelar</button></div>
 <script>
 )html" JS_ARRASTRAR R"html(const $=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-let B=[],MAX=30,html='',ed=false,ocup=false;const di=t=>$('msg').textContent=t;
+let B=[],MAX=30,html='',ed=false,ocup=false;const di=t=>$('msg').textContent=t;const hex=v=>v?v.toString(16).toUpperCase().padStart(6,'0'):'',nhex=s=>parseInt(s.replace(/^0x/i,'').replace(/[^0-9a-f]/gi,''),16)||0;
 const EST=['❔ No se sabe cómo está','⚪ Apagado','🟢 Encendido','⚪ Apagado (confirmado)','🟢 Encendido (confirmado)'];
 const limpia=s=>s.replace(/[|;]/g,' ').trim();
-async function pulsa(i,n,v){if(ocup)return;ocup=true;document.querySelectorAll('#bs button').forEach(b=>b.disabled=true);di('📡 Mandando la orden a «'+n+'»...');try{const r=await fetch('/accion',{method:'POST',body:new URLSearchParams({a:'boton',i,n,v})});const d=await r.json();if(!r.ok)throw Error(d.error);const que=B[i].t==0?(d.conf?'✅ «'+n+'»: el enchufe ha confirmado.':'⚠️ «'+n+'»: orden enviada, pero el enchufe no ha contestado.'):'📻 «'+n+'»: código RF enviado (la RF nunca contesta).';di(que+(d.aviso?' '+d.aviso+'.':''))}catch(x){di('❌ '+(x.message||'El Watchdog no contesta'))}ocup=false;html='';lee()}
+async function pulsa(i,n,v){if(ocup)return;ocup=true;document.querySelectorAll('#bs button').forEach(b=>b.disabled=true);di('📡 Mandando la orden a «'+n+'»...');try{const r=await fetch('/accion',{method:'POST',body:new URLSearchParams({a:'boton',i,n,v})});const d=await r.json();if(!r.ok)throw Error(d.error);const que=['','📻 «'+n+'»: código RF enviado (la RF nunca contesta).','📺 «'+n+'»: infrarrojo enviado (nunca contesta).','✅ «'+n+'»: hecho.'][B[i].t]||(d.conf?'✅ «'+n+'»: el enchufe ha confirmado.':'⚠️ «'+n+'»: orden enviada, pero el enchufe no ha contestado.');di(que+(d.aviso?' '+d.aviso+'.':''))}catch(x){di('❌ '+(x.message||'El Watchdog no contesta'))}ocup=false;html='';lee()}
 const texto=l=>l.map(b=>[limpia(b.n),b.t,b.id||0,b.on||0,b.off||0].join('|')).join(';');
 async function manda(l){const r=await fetch('/botones',{method:'POST',body:new URLSearchParams({b:texto(l)})});if(!r.ok)throw Error(await r.text())}
 async function movido(){ocup=true;try{await manda([...$('bs').children].map(e=>B[e.dataset.i]));di('✅ Orden guardado')}catch(x){di('❌ '+x.message)}ocup=false;html='';lee()}
 async function lee(){if(ed||ocup||llevando)return;let d;try{const r=await fetch('/api/botones',{cache:'no-store'});if(!r.ok)throw 0;d=await r.json()}catch(e){di('📴 El Watchdog no contesta. Reintentando...');html='';return}
 if(ed||ocup||llevando)return;const s=JSON.stringify(d.b);if(s==html)return;if(!html&&/^(Carg|📴)/.test($('msg').textContent))di('Enciende y apaga tus aparatos. Arrástralos para cambiarlos de sitio.');html=s;B=d.b;MAX=d.max;$('bs').innerHTML='';
 if(!B.length)$('bs').append(E('p','nota','Todavía no hay botones. Pulsa ✏️ Crear y cambiar botones.'));
-B.forEach((b,i)=>{const uno=b.t==1&&(!b.on||!b.off||b.on==b.off),c=E('div','ap movible'+(b.e==2||b.e==4?' ok':''));c.dataset.i=i;c.append(E('b','n',b.n),E('div','e',uno?'📻 Un solo código: cambia cada vez':EST[b.e]));const z=E('div','fila');
+B.forEach((b,i)=>{const uno=(b.t==1||b.t==2)&&(!b.on||!b.off||b.on==b.off),c=E('div','ap movible'+(b.e==2||b.e==4?' ok':''));c.dataset.i=i;c.append(E('b','n',b.n),E('div','e',uno?'🔁 Un solo código: cambia cada vez':EST[b.e]),E('small','',['📡 ESP-NOW nº '+b.id,'📻 RF','📺 Infrarrojos','🎛️ Botón '+b.id+' del tablero'][b.t]));const z=E('div','fila');
 if(uno){const p=E('button','btn-blue','🔁 Pulsar');p.onclick=()=>pulsa(i,b.n,1);z.append(p)}else{const e=E('button','btn-green','Encender'),a=E('button','btn-red','Apagar');e.onclick=()=>pulsa(i,b.n,1);a.onclick=()=>pulsa(i,b.n,0);[e,a].forEach(x=>{x.style.flex='1';x.style.padding='14px'});z.append(e,a)}
-c.append(z);movible($('bs'),c,()=>!ed&&!ocup,movido);$('bs').append(c)})}
+z.style.marginTop='8px';c.append(z);movible($('bs'),c,()=>!ed&&!ocup,movido);$('bs').append(c)})}
 function modo(v){ed=v;$('edita').hidden=v;['mas','guarda','deja'].forEach(i=>$(i).hidden=!v);html='';if(v){$('bs').innerHTML='';B.forEach(ficha);if(!B.length)ficha()}else lee()}
-function campo(f,t,c,v,x){const l=E('label',c,t),n=E('input');n.type=c=='nom'?'text':'number';n.dataset.c=c;Object.assign(n,x);n.value=v;l.append(n);f.append(l);return l}
-function ficha(b){if($('bs').children.length>=MAX){di('Ya tienes '+MAX+' botones, que es el máximo.');return}b=b||{n:'',t:0,id:'',on:0,off:0};const f=E('div','ap');campo(f,'Nombre','nom',b.n,{maxLength:24,placeholder:'Luz del despacho'});const l=E('label','','Cómo se manda'),s=E('select');s.dataset.c='t';s.add(new Option('📡 ESP-NOW (tu receptor de relés)',0));s.add(new Option('📻 RF 433 MHz',1));s.value=b.t;l.append(s);f.append(l);
-const e=campo(f,'Nº de botón / ID del enchufe (1 a 255)','id',b.id||'',{min:1,max:255}),o=campo(f,'Código RF de encender','on',b.on,{min:0,max:16777215}),a=campo(f,'Código RF de apagar (0 = el mismo)','off',b.off,{min:0,max:16777215});
-const v=()=>{e.hidden=s.value==1;o.hidden=a.hidden=s.value==0};s.onchange=v;v();const q=E('button','btn-red','🗑️ Quitar');q.style.marginTop='12px';q.onclick=()=>f.remove();f.append(q);$('bs').append(f);return f}
+function campo(f,t,c,v,x){const l=E('label',c,t),n=E('input');n.type=c=='nom'||c[0]=='h'?'text':'number';n.dataset.c=c;Object.assign(n,x);n.value=v;l.append(n);f.append(l);return l}
+function ficha(b){if($('bs').children.length>=MAX){di('Ya tienes '+MAX+' botones, que es el máximo.');return}b=b||{n:'',t:0,id:'',on:0,off:0};const f=E('div','ap');campo(f,'Nombre','nom',b.n,{maxLength:24,placeholder:'Luz del despacho'});const l=E('label','','Cómo se manda'),s=E('select');s.dataset.c='t';s.add(new Option('📡 ESP-NOW (tu receptor de relés)',0));s.add(new Option('📻 RF 433 MHz',1));s.add(new Option('📺 Infrarrojos',2));s.add(new Option('🎛️ Pulsar un botón de un tablero',3));s.value=b.t;l.append(s);f.append(l);
+const e=campo(f,'Número: ID del enchufe (1 a 255) o botón del tablero (1 a 36)','id',b.id||'',{min:1,max:255}),o=campo(f,'Código RF de encender','on',b.t==1?b.on:0,{min:0,max:16777215}),a=campo(f,'Código RF de apagar (0 = el mismo)','off',b.t==1?b.off:0,{min:0,max:16777215}),ho=campo(f,'Código IR de encender','hon',b.t==2?hex(b.on):'',{maxLength:10,placeholder:'FF02FD'}),ha=campo(f,'Código IR de apagar (vacío = el mismo)','hoff',b.t==2?hex(b.off):'',{maxLength:10});[ho,ha].forEach(l=>{const g=E('button','','📥 Coger del mando');g.style.marginTop='6px';g.onclick=e=>{e.preventDefault();aprende(l.querySelector('input'))};l.append(g)});
+const v=()=>{e.hidden=s.value==1||s.value==2;o.hidden=a.hidden=s.value!=1;ho.hidden=ha.hidden=s.value!=2};s.onchange=v;v();const q=E('button','btn-red','🗑️ Quitar');q.style.marginTop='12px';q.onclick=()=>f.remove();f.append(q);$('bs').append(f);return f}
+async function aprende(n){const lee=async()=>(await fetch('/api/perifericos',{cache:'no-store'})).json();try{const a=await lee();if(!a.p[3]){di('Primero marca el receptor de infrarrojos en 🧩 Periféricos.');return}di('📥 Apunta el mando al receptor y pulsa la tecla...');for(let k=0;k<20;k++){await new Promise(r=>setTimeout(r,500));const d=await lee();if(d.irn!=a.irn){if(d.ir){n.value=hex(d.ir);di('✅ Código recibido: '+hex(d.ir))}else di('⚠️ Ese mando usa otro sistema (no es NEC) y no se puede copiar.');return}}di('⏱️ No ha llegado nada. Vuelve a probar más cerca.')}catch(e){di('❌ El Watchdog no contesta')}}
 $('edita').onclick=()=>{if(!ocup){modo(true);di('Pon el nombre y el número de cada botón y pulsa 💾 Guardar.')}};$('deja').onclick=()=>{di('Sin cambios.');modo(false)};$('mas').onclick=()=>{const f=ficha();if(f){f.scrollIntoView({block:'center'});f.querySelector('input').focus({preventScroll:true})}};
-$('guarda').onclick=async()=>{const l=[...$('bs').children].map(f=>{const v=c=>f.querySelector('[data-c='+c+']').value;return{n:v('nom'),t:+v('t'),id:+v('id'),on:+v('on'),off:+v('off')}});if(l.some(b=>!limpia(b.n))){di('⚠️ Hay un botón sin nombre.');return}try{await manda(l);di('✅ Botones guardados');modo(false)}catch(x){di('❌ '+(x.message||'No se pudo guardar'))}};
+$('guarda').onclick=async()=>{const l=[...$('bs').children].map(f=>{const v=c=>f.querySelector('[data-c='+c+']').value;const ir=v('t')==2;return{n:v('nom'),t:+v('t'),id:+v('id'),on:ir?nhex(v('hon')):+v('on'),off:ir?nhex(v('hoff')):+v('off')}});if(l.some(b=>!limpia(b.n))){di('⚠️ Hay un botón sin nombre.');return}try{await manda(l);di('✅ Botones guardados');modo(false)}catch(x){di('❌ '+(x.message||'No se pudo guardar'))}};
 lee();setInterval(lee,3000);
+</script></body></html>)html";
+
+static const char PAG_PERIFERICOS[] PROGMEM = CABECERA_HTML R"html(<title>🧩 Periféricos</title></head><body>
+<h1>🧩 Periféricos</h1>)html" MENU_HTML R"html(
+<div id="msg" class="sub" role="status">Cargando...</div>
+<div class="card"><h2>🔌 Qué tiene conectado este Watchdog</h2><p class="nota">Marca solo lo que hayas puesto. Lo que no esté marcado, ni se mira.</p>
+<label class="chk"><input type="checkbox" id="rf"><span><b>📻 Emisor de radiofrecuencia (433 MHz)</b> <small id="rfe"></small></span></label>
+<label id="rfl">Modelo<select id="mod"><option value="0">Detectarlo solo (si no contesta un CC1101, será un FS1000A)</option><option value="1">FS1000A</option><option value="2">CC1101</option></select></label>
+<label class="chk"><input type="checkbox" id="tx"><span><b>📺 Emisor de infrarrojos</b></span></label>
+<label class="chk"><input type="checkbox" id="rx"><span><b>📥 Receptor de infrarrojos</b> (para copiar mandos) <small id="ire"></small></span></label>
+<label class="chk"><input type="checkbox" id="te"><span><b>🌡️ Sensor de temperatura</b> <small id="tee"></small></span></label>
+<label id="tel">Modelo<select id="dht"><option value="0">DHT22 / AM2302 (blanco)</option><option value="1">DHT11 (azul)</option></select></label></div>
+<div class="card"><h2>🎛️ Tableros que emiten la radiofrecuencia</h2><p class="nota" style="margin-bottom:10px">Si este Watchdog no tiene emisor, se lo pide al primero de la lista. Si no contesta, al siguiente. Arrástralos para cambiar la prioridad. La contraseña es la de la web de cada tablero.</p>
+<div id="tabs"></div><button class="btn-blue" id="mas">➕ Añadir tablero</button></div>
+<div class="fila" style="justify-content:center;position:sticky;bottom:0;background:#0f172a;padding:12px"><button class="btn-green" id="guarda">💾 Guardar</button></div>
+<div class="card"><h2>📌 Dónde se conecta cada cosa</h2><div class="tbl"><table><tr><th>Pieza</th><th>Patas del ESP32</th><th>Alimentación</th></tr>
+<tr><td>FS1000A</td><td>DATA → GPIO 4</td><td>5 V</td></tr>
+<tr><td>CC1101</td><td>GDO0 → 4 · CSN → 5 · SCK → 18 · MISO (SO) → 19 · MOSI (SI) → 23</td><td><b>3,3 V. ¡Nunca 5 V!</b></td></tr>
+<tr><td>Emisor IR</td><td>DATA → GPIO 27</td><td>Módulo con transistor: 5 V o 3,3 V, según el módulo</td></tr>
+<tr><td>Receptor IR (VS1838B)</td><td>OUT → GPIO 26</td><td><b>3,3 V</b></td></tr>
+<tr><td>DHT22 / DHT11</td><td>DATA → GPIO 25</td><td><b>3,3 V</b> (sin placa: resistencia de 10 kΩ entre DATA y 3,3 V)</td></tr></table></div>
+<p class="nota" style="margin-top:8px">Todos los GND van juntos. Pon el FS1000A o el CC1101, no los dos: usan la misma pata.</p></div>
+<script>
+)html" JS_ARRASTRAR R"html(const $=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const di=t=>$('msg').textContent=t,pide=async()=>{const r=await fetch('/api/perifericos',{cache:'no-store'});if(!r.ok)throw 0;return r.json()};let MAX=8,sucio=false;
+const cl=s=>s.replace(/%/g,'%25').replace(/\|/g,'%7C').replace(/;/g,'%3B'),li=s=>s.replace(/[|;]/g,' ').trim(),hex=v=>v.toString(16).toUpperCase().padStart(6,'0');
+const ve=()=>{$('rfl').hidden=!$('rf').checked;$('tel').hidden=!$('te').checked};
+function vivo(d){$('rfe').textContent=d.p[0]?(d.rf?'— usando '+d.rf:'— ❌ el CC1101 no contesta: se pide a los tableros'):'';$('tee').textContent=d.p[4]?(d.temp.length?'— '+d.temp[0].toFixed(1).replace('.',',')+' °C, humedad '+d.temp[1]+' %':'— sin lectura todavía'):'';$('ire').textContent=d.p[3]?(d.irn?(d.ir?'— último código: '+hex(d.ir):'— último: mando que no es NEC'):'— pulsa una tecla del mando para probar'):''}
+function ficha(t,i){if($('tabs').children.length>=MAX){di('Caben '+MAX+' tableros como mucho.');return}const f=E('div','ap movible');f.style.marginBottom='10px';f.innerHTML='<div class="fila"><span class="asa" title="Arrastra para moverlo">☰</span><label class="chk" style="margin:0;flex:1"><input type="checkbox" data-c="a"><b>Lo tengo y puede emitir</b></label><button class="btn-red" title="Quitar" aria-label="Quitar">🗑️</button></div><div class="form2"><label>Nombre<input data-c="n" maxlength="24"></label><label>IP<input data-c="ip" maxlength="15" placeholder="192.168.1.222"></label><label>Contraseña de su web<input data-c="c" type="password" maxlength="64" autocomplete="new-password"></label></div><div class="fila" style="margin-top:8px"><button>🔎 Comprobar</button><small></small></div>';
+const q=c=>f.querySelector('[data-c='+c+']');q('a').checked=t.a;q('n').value=t.n;q('ip').value=t.ip;q('c').placeholder=t.c?'•••• guardada (vacío = no cambiarla)':'sin poner';const [x,p]=f.querySelectorAll('button');x.onclick=()=>{f.remove();sucio=true;di('Quitado. Pulsa 💾 Guardar para confirmarlo.')};
+p.onclick=async()=>{const s=p.nextElementSibling;if(sucio||i==null){s.textContent='Pulsa antes 💾 Guardar.';return}s.textContent='Comprobando...';try{s.textContent=await(await fetch('/accion',{method:'POST',body:new URLSearchParams({a:'probartab',i:[...$('tabs').children].indexOf(f)})})).text()}catch(e){s.textContent='❌ El Watchdog no contesta'}};
+movible($('tabs'),f,()=>true,()=>{sucio=true;di('Prioridad cambiada. Pulsa 💾 Guardar.')});$('tabs').append(f);return f}
+async function carga(){const d=await pide();MAX=d.max;$('rf').checked=d.p[0];$('mod').value=d.p[1];$('tx').checked=d.p[2];$('rx').checked=d.p[3];$('te').checked=d.p[4];$('dht').value=d.p[5];ve();vivo(d);$('tabs').innerHTML='';d.t.forEach(ficha);sucio=false}
+document.addEventListener('input',()=>{sucio=true;ve()});$('mas').onclick=()=>{const f=ficha({n:'',ip:'',c:false,a:true});if(f){sucio=true;f.querySelector('[data-c=n]').focus()}};
+$('guarda').onclick=async()=>{const b=i=>$(i).checked?1:0,t=[...$('tabs').children].map(f=>{const q=c=>f.querySelector('[data-c='+c+']');return [li(q('n').value),li(q('ip').value),cl(q('c').value),q('a').checked?1:0].join('|')}).join(';');
+try{const r=await fetch('/perifericos',{method:'POST',body:new URLSearchParams({p:[b('rf'),$('mod').value,b('tx'),b('rx'),b('te'),$('dht').value].join('|'),t})});if(!r.ok)throw Error(await r.text());await carga();di('✅ Guardado')}catch(e){di('❌ '+(e.message||'No se pudo guardar'))}};
+carga().then(()=>di('Marca lo que tengas y pulsa 💾 Guardar.')).catch(()=>di('❌ No se pudo leer la configuración'));setInterval(()=>{if(!sucio)pide().then(d=>{if(!sucio)vivo(d)}).catch(()=>0)},3000);
+window.onbeforeunload=e=>{if(sucio)e.preventDefault()};
 </script></body></html>)html";
 
 static const char PAG_UPDATE[] PROGMEM = CABECERA_HTML R"html(<title>⬆️ Actualizar</title></head><body>
@@ -248,7 +287,9 @@ static const char PAG_AYUDA[] PROGMEM = CABECERA_HTML R"html(<title>📖 Ayuda</
 <div class="card"><h2>📡 ESP-NOW y 📻 RF</h2><p><b>ESP-NOW es lo más seguro:</b> la orden dice «enciende» o «apaga» y el enchufe contesta. El enchufe tiene que estar en el <b>mismo canal</b> que el WiFi del Watchdog (sale arriba en el panel).</p>
 <p style="margin-top:8px"><b>RF 433 MHz</b> no contesta nunca. Si tu enchufe tiene un código para ON y otro para OFF, pon los dos. Con uno solo, si se pierde una orden puede quedarse al revés.</p></div>
 <div class="card"><h2>🎛️ Botones</h2><p>Sirven para encender y apagar cosas a mano. Cada uno lleva un nombre y el <b>nº de botón</b> de su enchufe (o su código RF).</p>
-<p style="margin-top:8px"><b>Si apagas un aparato vigilado con su botón</b>, el Watchdog deja de vigilarlo y no lo vuelve a encender. Al encenderlo, sigue vigilándolo solo.</p></div>
+<p style="margin-top:8px"><b>Si apagas un aparato vigilado con su botón</b>, el Watchdog deja de vigilarlo y no lo vuelve a encender. Al encenderlo, sigue vigilándolo solo. Lo mismo si lo apagas desde un tablero o con la Alexa, siempre que su enchufe confirme las órdenes.</p>
+<p style="margin-top:8px"><b>¿Se ve en el tablero?</b> Sí, si el botón es ESP-NOW y su número coincide con uno del tablero (del 1 al 36 normalmente) y están en el mismo canal.</p></div>
+<div class="card"><h2>📻 Radiofrecuencia sin emisor</h2><p>Si en 🧩 Periféricos no hay emisor marcado, el Watchdog pide a un tablero que mande el código. El tablero necesita un programa que sepa hacerlo; si no, en 📋 Registro sale «su programa aún no sabe hacerlo». El tipo de botón <b>Pulsar un botón de un tablero</b> funciona ya con los tableros desde la V_31_14.</p></div>
 <div class="card"><h2>🏷️ Grupos y 📷 foto</h2><p>En Aparatos, pulsa <b>Añadir título de grupo</b> y arrastra debajo los aparatos de ese grupo. «Ordenar por IP» ordena dentro de cada grupo. La foto se pone abajo del todo en el panel; no va en la copia de seguridad.</p></div>
 <div class="card"><h2>🧪 Pruébalo antes de fiarte</h2><p>En el panel pulsa <b>🔄 Reiniciar</b> en cada aparato con el aparato funcionando. Si el enchufe no corta la corriente, el Watchdog se da cuenta y lo dice en el registro.</p></div>
 <div class="card"><h2>❓ Problemas</h2><div class="tbl"><table><tr><th>Lo que ves</th><th>Qué mirar</th></tr>

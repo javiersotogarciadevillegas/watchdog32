@@ -1,6 +1,9 @@
 #include "WatchdogWeb.h"
 #include <esp_task_wdt.h>
+#include "WatchdogWeb.h"
+#if CON_OTA_ARDUINO
 #include <ArduinoOTA.h>
+#endif
 
 // ============================================================
 // VARIABLES GLOBALES — definidas aquí, extern en .h
@@ -64,7 +67,7 @@ SemaphoreHandle_t watchdogMutex = NULL;
 // ✅ MUTEX del log — anadirLog() se llama desde los dos núcleos
 SemaphoreHandle_t logMutex = NULL;
 // Una orden a los enchufes cada vez (la web y la vigilancia pueden coincidir)
-static SemaphoreHandle_t ordenMutex = NULL;
+SemaphoreHandle_t ordenMutex = NULL;
 
 // Handle de la tarea de ping en Core 1
 TaskHandle_t TareaPing = NULL;
@@ -75,6 +78,8 @@ TaskHandle_t TareaPing = NULL;
 // ============================================================
 static volatile uint8_t  ackId = 0, ackEstado = 0;
 static volatile bool     ackLlego = false;
+
+static volatile uint8_t avisoEnchufe[256];     // 1 = apagado y 2 = encendido por otro: lo atiende loop()
 
 static void apuntarEstado(uint8_t id, bool on, bool conf) {
   uint8_t antes = estadoID[id];
@@ -92,6 +97,7 @@ void OnDataRecv(const esp_now_recv_info_t* info, const uint8_t* datos, int len) 
     return;
   }
   apuntarEstado(datos[1], datos[2], true);
+  if (datos[1] != ackId) avisoEnchufe[datos[1]] = datos[2] ? 2 : 1;   // lo ha cambiado otro (un tablero, la Alexa...)
   if (datos[1] == ackId && datos[2] == ackEstado) ackLlego = true;
 }
 
@@ -192,10 +198,21 @@ bool enviarESPNOWseguro(int controlValue, bool* confirma) {
   return enviado;
 }
 
-void enviarRF(uint32_t codigo) {
-  xSemaphoreTake(ordenMutex, portMAX_DELAY);
-  rf.send(codigo, 24);
-  xSemaphoreGive(ordenMutex);
+bool rfFalta[MAX_DISPOSITIVOS];
+
+// Un enchufe ha confirmado una orden que no era nuestra: si alguien ha apagado a
+// propósito un aparato vigilado, no hay que volver a encenderlo.
+void atenderAvisosEnchufe() {
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
+    const Dispositivo& d = dispositivos[i];
+    if (!d.activo || !d.usarESPNOW || !avisoEnchufe[d.numBoton] || esperandoReencender[i] || enGracia[i]) continue;
+    bool corriente = (avisoEnchufe[d.numBoton] == 2) == d.estadoESP;
+    if (!corriente && !apagadoAdrede[i]) {
+      ponerAdrede(i, true);
+      anadirLog(d.nombre, "🎛️ Apagado desde otro sitio (tablero, Alexa...): no se vigila hasta que se encienda");
+    } else if (corriente && apagadoAdrede[i]) ponerAdrede(i, false);
+  }
+  for (int k = 0; k < 256; k++) if (avisoEnchufe[k]) avisoEnchufe[k] = 0;
 }
 
 // ============================================================
@@ -218,7 +235,14 @@ bool ordenEnchufe(int idx, const Dispositivo& d, bool alimentar, bool conRF) {
     // Con un solo código la RF «cambia» el estado: si el enchufe ya ha confirmado el
     // corte por ESP-NOW, mandarla lo volvería a encender. Entonces no se usa.
     if (!alimentar && conf && unSoloCodigo) rfUsada[idx] = false;
-    else enviarRF(alimentar && !unSoloCodigo ? d.codigoRFon : d.codigoRF);
+    else {
+      String quien;
+      int r = enviarRF(alimentar && !unSoloCodigo ? d.codigoRFon : d.codigoRF, quien);
+      if (r != ENVIO_SI) anadirLog(d.nombre, "📻 RF " + String(alimentar ? "de encender" : "de apagar") + (r == ENVIO_NO ? " sin mandar: " : ": ") + quien);
+      else Serial.printf("📻 %s: RF por %s\n", d.nombre.c_str(), quien.c_str());
+      if (alimentar) rfFalta[idx] = r == ENVIO_NO;             // se volverá a intentar
+      else if (r == ENVIO_NO) rfUsada[idx] = false;            // no se cortó: no hay que «encender»
+    }
   }
   return conf;
 }
@@ -239,10 +263,11 @@ void revisarTemporizadores() {
       reencender = millis() - tiempoApagado[i] >= tApagadoReal[i] * 1000UL;
     } else if (enGracia[i]) {
       unsigned long t = millis() - tiempoReinicio[i];
-      finGracia = t >= dispositivos[i].tGracia * 1000UL;
+      bool insistir = rfFalta[i] && reenviosOn[i] < 10;         // la RF de encender no salió
+      finGracia = t >= dispositivos[i].tGracia * 1000UL && !insistir;
       if (finGracia) enGracia[i] = false;
       // El enchufe no confirmó que ha dado corriente: se le repite a los 5, 10 y 15 s
-      else if (dispositivos[i].usarESPNOW && confirmado[i] == 2 && reenviosOn[i] < 3 && t >= (reenviosOn[i] + 1) * 5000UL) {
+      else if ((insistir || (dispositivos[i].usarESPNOW && confirmado[i] == 2 && reenviosOn[i] < 3)) && t >= (reenviosOn[i] + 1) * 5000UL) {
         reenviosOn[i]++;
         repetirOn = true;
       }
@@ -275,7 +300,7 @@ void revisarTemporizadores() {
       }
     }
 
-    if (repetirOn) ordenEnchufe(i, d, true, false);
+    if (repetirOn) ordenEnchufe(i, d, true, rfFalta[i]);
     if (finGracia) Serial.printf("✅ %s — fin de gracia, vigilancia reanudada\n", d.nombre.c_str());
   }
 }
@@ -347,6 +372,7 @@ void iniciarWatchdogHardware() {
 // Contraseña: la misma que la de la web
 // ============================================================
 void iniciarOTA() {
+#if CON_OTA_ARDUINO
   ArduinoOTA.setHostname(OTA_HOSTNAME);
   ArduinoOTA.setPassword(cfgWebPass.c_str());
   ArduinoOTA.onStart([]() {
@@ -361,6 +387,7 @@ void iniciarOTA() {
   });
   ArduinoOTA.begin();
   Serial.println("✅ OTA lista — host: " OTA_HOSTNAME);
+#endif
 }
 
 // ============================================================
@@ -416,6 +443,7 @@ void setup() {
   iniciarRegistro();
   cargarPendientesNVS();
   cargarBotonesNVS();
+  cargarPerifNVS();
 
   // 7. Conectar WiFi — multi-red
   conectarWiFiMultiRed();
@@ -427,12 +455,9 @@ void setup() {
   // 9. Iniciar ESP-NOW
   iniciarESPNOW();
 
-  // 10. Iniciar RF 433MHz
-  rf.enableTransmit(RF_TX_PIN);
-  rf.setProtocol(1);
-  rf.setRepeatTransmit(10);
-  rf.setPulseLength(350);
-  Serial.println("✅ RF 433MHz iniciado en GPIO" + String(RF_TX_PIN));
+  // 10. RF, infrarrojos y temperatura (solo lo marcado en 🧩 Periféricos)
+  iniciarPerifericos();
+  Serial.println("✅ RF propia: " + String(emisorRF()[0] ? emisorRF() : "no (se pide a los tableros)"));
 
   // 11. Las órdenes se mandan «a todos» (broadcast): basta con apuntar esa dirección.
   //     (El ESP32 solo admite 20; apuntar la MAC de cada aparato las agotaría)
@@ -469,7 +494,11 @@ void setup() {
 void loop() {
   esp_task_wdt_reset();
   procesarWeb();
+  atenderPerifericos();
+  atenderAvisosEnchufe();
+#if CON_OTA_ARDUINO
   ArduinoOTA.handle();
+#endif
   chequearCambioWiFi(); // reconexión y auto-switch si señal mala
   delay(2);
 }

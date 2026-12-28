@@ -68,7 +68,8 @@ String ponerBotones(const String& texto) {
       if (k == (int)linea.length() || linea[k] == '|') { c[campo++] = linea.substring(a, k); a = k + 1; }
     BotonWeb b;
     b.nombre = limpiarTexto(c[0]);
-    b.tipo   = c[1].toInt() == 1 ? BOTON_RF : BOTON_ESPNOW;
+    long tipo = c[1].toInt();
+    b.tipo   = tipo >= BOTON_ESPNOW && tipo <= BOTON_TABLERO ? tipo : BOTON_ESPNOW;
     long id  = c[2].toInt();
     b.rfon   = strtoul(c[3].c_str(), nullptr, 10);
     b.rfoff  = strtoul(c[4].c_str(), nullptr, 10);
@@ -77,12 +78,15 @@ String ponerBotones(const String& texto) {
     if (b.nombre.length() > 72)  return "El nombre «" + b.nombre + "» es demasiado largo";
     if (b.tipo == BOTON_ESPNOW && (id < 1 || id > 255)) return "«" + b.nombre + "»: el número de enchufe va del 1 al 255";
     if (b.tipo == BOTON_ESPNOW && (id == 64 || id == 127)) return "«" + b.nombre + "»: el " + String(id) + " lo usan los tableros para otra cosa. Pon otro número";
-    if (b.tipo == BOTON_RF && b.rfon == 0 && b.rfoff == 0) return "«" + b.nombre + "»: falta el código RF";
-    if (b.rfon > 0xFFFFFF || b.rfoff > 0xFFFFFF) return "«" + b.nombre + "»: el código RF es demasiado grande";
-    b.id = b.tipo == BOTON_ESPNOW ? id : 0;
-    // Conservar lo que se sabía de los de RF que no han cambiado
+    bool conCodigo = b.tipo == BOTON_RF || b.tipo == BOTON_IR;
+    if (!conCodigo) b.rfon = b.rfoff = 0;
+    if (conCodigo && b.rfon == 0 && b.rfoff == 0) return "«" + b.nombre + "»: falta el código";
+    if (b.tipo == BOTON_TABLERO && (id < 1 || id > 36)) return "«" + b.nombre + "»: los botones del tablero van del 1 al 36";
+    if (b.tipo == BOTON_RF && (b.rfon > 0xFFFFFF || b.rfoff > 0xFFFFFF)) return "«" + b.nombre + "»: el código RF es demasiado grande";
+    b.id = conCodigo ? 0 : id;
+    // Conservar lo que se sabía de los que no han cambiado
     for (int k = 0; k < numBotones; k++)
-      if (b.tipo == BOTON_RF && botones[k].tipo == BOTON_RF && botones[k].rfon == b.rfon && botones[k].rfoff == b.rfoff) b.estado = botones[k].estado;
+      if (botones[k].tipo == b.tipo && botones[k].id == b.id && botones[k].rfon == b.rfon && botones[k].rfoff == b.rfoff) b.estado = botones[k].estado;
     nuevos[n++] = b;
   }
   for (int i = 0; i < n; i++) botones[i] = nuevos[i];
@@ -100,6 +104,28 @@ bool guardarBotonesNVS() {
   return ok;
 }
 
+// La primera vez, completar hasta 30 botones ya hechos: ESP-NOW, con números del 100 en
+// adelante que no use nadie (el 127 es de los tableros). Los que ya había no se tocan.
+static void crearBotonesDeFabrica() {
+  Preferences p;
+  if (!p.begin("wdestado", false)) return;
+  bool hecho = p.isKey("btn30");
+  if (!hecho) p.putBool("btn30", true);
+  p.end();
+  if (hecho) return;
+  for (int id = 100; id < 255 && numBotones < 30; id++) {
+    bool usado = id == 127;
+    for (int i = 0; i < numBotones; i++) usado |= botones[i].tipo == BOTON_ESPNOW && botones[i].id == id;
+    for (int i = 0; i < MAX_DISPOSITIVOS; i++) usado |= dispositivos[i].usarESPNOW && dispositivos[i].numBoton == id;
+    if (usado) continue;
+    BotonWeb& b = botones[numBotones];
+    b.nombre = "Botón " + String(numBotones + 1);
+    b.tipo = BOTON_ESPNOW; b.id = id; b.rfon = b.rfoff = 0; b.estado = EST_NOSE;
+    numBotones++;
+  }
+  guardarBotonesNVS();
+}
+
 void cargarBotonesNVS() {
   Preferences p;
   if (!p.begin("wdestado", true)) return;
@@ -108,6 +134,7 @@ void cargarBotonesNVS() {
   if (p.isKey("adrede64")) p.getBytes("adrede64", &m, sizeof(m));
   p.end();
   ponerBotones(t);
+  crearBotonesDeFabrica();
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) apagadoAdrede[i] = (m & (1ULL << i)) != 0;
 }
 
@@ -115,6 +142,7 @@ void cargarBotonesNVS() {
 static bool esSuEnchufe(const BotonWeb& b, const Dispositivo& d) {
   if (d.ip.length() == 0) return false;
   if (b.tipo == BOTON_ESPNOW) return d.usarESPNOW && d.numBoton == b.id;
+  if (b.tipo != BOTON_RF) return false;
   // RF: solo con dos códigos distintos se sabe si se está encendiendo o apagando
   return d.usarRF && d.codigoRF && b.rfon && b.rfoff && b.rfon != b.rfoff && d.codigoRF == b.rfoff;
 }
@@ -131,22 +159,37 @@ String pulsarBoton(int n, bool encender, bool* confirma, String& aviso) {
     afecta[i]   = true;
     alimenta[i] = b.tipo == BOTON_RF ? encender : encender == d.estadoESP;
   }
+  bool antes[MAX_DISPOSITIVOS];
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) antes[i] = apagadoAdrede[i];
   // Primero se apunta que lo apagas tú y luego se corta: así la vigilancia no se adelanta
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (afecta[i] && !alimenta[i]) {
     ponerAdrede(i, true);
     aviso = "Mientras esté apagado, «" + dispositivos[i].nombre + "» no se vigila";
   }
 
-  bool enviado = true;
+  int enviado;
+  String quien;
   if (b.tipo == BOTON_ESPNOW) {
-    enviado = enviarESPNOWseguro(b.id * 2 - (encender ? 1 : 0), confirma);
+    enviado = enviarESPNOWseguro(b.id * 2 - (encender ? 1 : 0), confirma) ? ENVIO_SI : ENVIO_NO;
+    quien = "la radio ESP-NOW no ha podido";
+  } else if (b.tipo == BOTON_TABLERO) {
+    enviado = pedirATablero("/botonPon?b=" + String(b.id) + "&on=" + (encender ? "1" : "0"), quien);
+    if (enviado == ENVIO_SI) botones[n].estado = encender ? EST_ON : EST_OFF;
   } else {
     uint32_t cod = encender ? (b.rfon ? b.rfon : b.rfoff) : (b.rfoff ? b.rfoff : b.rfon);
-    enviarRF(cod);
-    botones[n].estado = b.rfon && b.rfoff && b.rfon != b.rfoff ? (encender ? EST_ON : EST_OFF) : EST_NOSE;
+    enviado = b.tipo == BOTON_IR ? enviarIR(cod, quien) : enviarRF(cod, quien);
+    if (enviado == ENVIO_SI) botones[n].estado = b.rfon && b.rfoff && b.rfon != b.rfoff ? (encender ? EST_ON : EST_OFF) : EST_NOSE;
   }
+  if (enviado != ENVIO_SI) {
+    if (enviado == ENVIO_DUDA) botones[n].estado = EST_NOSE;
+    // No ha salido: el aparato sigue como estaba, así que se sigue vigilando
+    else for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (afecta[i] && !alimenta[i] && !antes[i]) ponerAdrede(i, false);
+    anadirLog(b.nombre, "🎛️ Orden sin hacer: " + quien);
+    return "No se ha podido: " + quien;
+  }
+  if (b.tipo != BOTON_ESPNOW) aviso = "Lo ha mandado: " + quien + (aviso.length() ? ". " + aviso : "");
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (afecta[i] && alimenta[i]) ponerAdrede(i, false);
   anadirLog(b.nombre, String("🎛️ ") + (encender ? "Encendido" : "Apagado") + " desde los botones" +
             (b.tipo == BOTON_ESPNOW ? (*confirma ? " (confirmado)" : " (el enchufe no ha confirmado)") : ""));
-  return enviado ? "" : "No se ha podido mandar la orden";
+  return "";
 }

@@ -19,7 +19,9 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
-- **v2.3**: títulos de grupo, pestaña 🎛️ Botones (30 botones ESP-NOW o RF para encender y apagar a mano; lo que apagas tú no se vuelve a encender solo), aparatos que se arrastran también en el panel y foto en el panel. Las páginas van comprimidas: se cambian en `paginas/paginas.h` y luego se ejecuta `python paginas/comprimir.py`.
+**v2.4:** pestaña 🧩 Periféricos: emisor RF (FS1000A o CC1101), emisor y receptor IR y sensor DHT22/DHT11, todos opcionales. Sin emisor RF, se lo pide a los tableros por orden de prioridad (`GET /rfCodigo?c=CODIGO`, que el tablero tiene que saber atender). 30 botones ya creados, hasta 50. Si se apaga un aparato vigilado desde un tablero y el enchufe lo confirma, no se vuelve a encender.
+
+**v2.3:** títulos de grupo, pestaña 🎛️ Botones (30 botones ESP-NOW o RF para encender y apagar a mano; lo que apagas tú no se vuelve a encender solo), aparatos que se arrastran también en el panel y foto en el panel. Las páginas van comprimidas: se cambian en `paginas/paginas.h` y luego se ejecuta `python paginas/comprimir.py`.
 **v2.2:** casilla **Ordenar por IP** en el panel. En 📡 Aparatos se colocan a mano (arrastrando ☰ o con ▲ ▼) o todos por IP con un botón.
 
 ## Cómo funciona
@@ -60,15 +62,19 @@ Cuando consigue conectar al router, apaga su WiFi de rescate.
 1. En el IDE de Arduino: **Programa → Exportar binario compilado**.
 2. Abre `http://192.168.1.250/update`, elige el fichero que acaba en `watchdog32.ino.bin` (ni `bootloader`, ni `partitions`, ni `merged`) y pulsa **Actualizar**.
 
-**Desde el IDE:** Herramientas → Puerto → `watchdog32 at 192.168.1.250`. La contraseña es la de la web.
+**Desde el IDE por «puerto de red»:** quitado en la v2.4 para dejar sitio (40 KB). Se recupera con `CON_OTA_ARDUINO 1` en `WatchdogWeb.h`.
 
-⚠️ El programa ocupa el 97 % del sitio que da la partición normal: antes de añadir cosas grandes, mira lo que dice el IDE al compilar.
+⚠️ El programa ocupa el 96 % del sitio que da la partición normal: antes de añadir cosas grandes, mira lo que dice el IDE al compilar.
 
 ## Hardware
 
 | Pin | Uso |
 |---|---|
-| GPIO 4 | Transmisor RF 433 MHz FS1000A |
+| GPIO 4 | DATA del FS1000A, o GDO0 del CC1101 |
+| GPIO 5 / 18 / 19 / 23 | CC1101: CSN / SCK / MISO / MOSI (a 3,3 V) |
+| GPIO 27 | Emisor infrarrojo (con transistor) |
+| GPIO 26 | Receptor infrarrojo de 38 kHz (3,3 V) |
+| GPIO 25 | Sensor DHT22 / DHT11 (3,3 V) |
 | GPIO 2 | LED de estado |
 
 - La web y la vigilancia son tareas separadas: la web responde aunque se esté comprobando un aparato.
@@ -87,6 +93,7 @@ En **⚙️ CONFIG → BACKUP** puedes descargar `watchdog_config.json` con toda
 | `watchdog32.ino` | `setup()`, `loop()`, tarea de vigilancia, órdenes a los enchufes, OTA |
 | `WatchdogWeb.h` | Configuración, estructuras y prototipos |
 | `WatchdogWeb.cpp` | Páginas web, backup e importación, WiFi multi-red |
+| `WatchdogPerifericos.cpp` / `WatchdogHardware.cpp/.h` | Periféricos y tableros / lo que toca los pines |
 | `WatchdogPaginas.h` | Páginas nuevas: panel, aparatos, actualizar y ayuda |
 | `WatchdogPing.cpp` | Comprobaciones, ciclo de vigilancia y registro |
 | `WatchdogDecision.h` | Las reglas: cuándo se corta la corriente y cuándo no |

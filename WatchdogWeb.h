@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v2.3"
+#define VERSION_WD      "v2.4"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -19,10 +19,9 @@
 // ============================================================
 // CONFIGURACIÓN HARDWARE
 // ============================================================
-#define RF_TX_PIN       4       // GPIO4 — FS1000A transmisor RF 433MHz
 #define LED_PIN         2       // GPIO2 — LED interno ESP32
 #define MAX_GRUPOS      12      // Títulos para separar los aparatos en grupos
-#define MAX_BOTONES     30      // Botones de la página 🎛️ Botones
+#define MAX_BOTONES     50      // Botones de la página 🎛️ Botones
 #define MAX_DISPOSITIVOS 50     // Máximo de dispositivos vigilados
 #define MAX_LOG         60      // Entradas del registro en pantalla (en la flash se guardan muchas más)
 
@@ -82,6 +81,8 @@
 #define NTP_TZ          "CET-1CEST,M3.5.0,M10.5.0/3"
 
 // Nombre del equipo para actualizar por WiFi (OTA) desde el IDE de Arduino
+// Actualizar desde el IDE por «puerto de red»: gasta 40 KB y ya está /update. 1 = ponerla
+#define CON_OTA_ARDUINO 0
 #define OTA_HOSTNAME    "watchdog32"
 
 // Tamaño máximo del fichero JSON que se puede importar
@@ -231,7 +232,33 @@ extern int             cfgIntervalo;
 bool registrarPeer(const uint8_t* mac);  // registrar peer ESP-NOW dinámico
 bool enviarESPNOW(int controlValue);     // enviar por broadcast a todos los enchufes
 bool enviarESPNOWseguro(int controlValue, bool* confirma); // repite y espera la confirmación del enchufe
-void enviarRF(uint32_t codigo);
+
+// 🧩 Periféricos (WatchdogPerifericos.cpp)
+#define MAX_TABLEROS 8
+enum { RF_AUTO = 0, RF_FS1000A = 1, RF_CC1101 = 2 };
+enum { ENVIO_NO = 0, ENVIO_SI = 1, ENVIO_DUDA = 2 };         // DUDA: el tablero no contestó a tiempo
+struct Perifericos { bool rf = false; uint8_t rfModelo = RF_AUTO; bool irTx = false, irRx = false, temp = false, dht11 = false; };
+struct TableroWeb  { String nombre, ip, clave; bool activo = false; };
+extern Perifericos perif;
+extern TableroWeb  tableros[MAX_TABLEROS];
+extern int         numTableros;
+extern bool        ccPresente, tempValida;
+extern float       tempC, tempH;
+extern uint32_t    irUltimo, irCuenta;
+extern bool        rfFalta[MAX_DISPOSITIVOS];                // no se pudo mandar la RF de encender
+String perifTexto();
+void   ponerPerif(const String& t);
+String tablerosTexto();
+String ponerTableros(const String& texto);
+bool   guardarPerifNVS();
+void   cargarPerifNVS();
+void   iniciarPerifericos();
+void   atenderPerifericos();
+const char* emisorRF();
+int    pedirATablero(const String& ruta, String& quien);
+int    enviarRF(uint32_t codigo, String& quien);              // quien = quién lo ha hecho, o por qué no
+int    enviarIR(uint32_t codigo, String& quien);
+void   atenderAvisosEnchufe();
 bool ordenEnchufe(int idx, const Dispositivo& d, bool alimentar, bool conRF);
 bool enPausa(int idx);
 void revisarTemporizadores();            // reencendido y fin de gracia (Core 1)
@@ -276,6 +303,8 @@ void handleFotoSubida();
 void handleFotoFin();
 void handleApiBotones();
 void handleGuardarBotones();
+void handleApiPerifericos();
+void handleGuardarPerifericos();
 void handleProbarTelegram();  // POST /probarTelegram
 
 // Ayuda
@@ -313,13 +342,13 @@ String titulosTexto();
 bool guardarOrdenNVS();
 
 // 🎛️ Botones (WatchdogBotones.cpp)
-enum { BOTON_ESPNOW = 0, BOTON_RF = 1 };
+enum { BOTON_ESPNOW = 0, BOTON_RF = 1, BOTON_IR = 2, BOTON_TABLERO = 3 };
 enum { EST_NOSE = 0, EST_OFF = 1, EST_ON = 2, EST_OFF_CONF = 3, EST_ON_CONF = 4 };
 struct BotonWeb {
   String   nombre;
-  uint8_t  tipo, id;          // id = número del enchufe ESP-NOW
-  uint32_t rfon, rfoff;       // códigos RF (con uno solo, la orden «cambia»)
-  uint8_t  estado;            // solo RF: lo último que se mandó
+  uint8_t  tipo, id;          // id = número del enchufe ESP-NOW, o botón del tablero
+  uint32_t rfon, rfoff;       // códigos RF o IR (con uno solo, la orden «cambia»)
+  uint8_t  estado;            // lo último que se mandó (los ESP-NOW van en estadoID)
 };
 extern BotonWeb botones[MAX_BOTONES];
 extern int      numBotones;

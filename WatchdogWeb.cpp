@@ -172,6 +172,18 @@ void handleAccion() {
     if (error.length()) { server.send(409, "application/json", "{\"error\":\"" + jsonEscape(error) + "\"}"); return; }
     server.send(200, "application/json", "{\"ok\":true,\"conf\":" + String(conf ? "true" : "false") + ",\"aviso\":\"" + jsonEscape(aviso) + "\"}");
     return;
+  } else if (a == "probartab") {                  // ¿contesta el tablero y vale la contraseña?
+    if (!server.hasArg("i") || i < 0 || i >= numTableros) { server.send(400, "text/plain", "Tablero desconocido"); return; }
+    HTTPClient http;
+    http.begin("http://" + tableros[i].ip + "/status");
+    http.setReuse(false);
+    http.setAuthorization("admin", tableros[i].clave.c_str());
+    http.setConnectTimeout(1500);
+    http.setTimeout(4000);
+    int cod = http.GET();
+    http.end();
+    server.send(200, "text/plain; charset=utf-8", cod == 200 ? "✅ Contesta y la contraseña es correcta" : cod == 401 ? "🔑 Contesta, pero la contraseña no es correcta" : cod < 0 ? "❌ No contesta" : "⚠️ Contesta con el error " + String(cod));
+    return;
   } else if (a == "quitarfoto") {
     if (!fotoGuardar(nullptr, 0)) { server.send(500, "text/plain", "No se ha podido quitar"); return; }
   } else { server.send(400, "text/plain", "Orden desconocida"); return; }
@@ -381,9 +393,9 @@ void handleTestRF() {
   if (server.hasArg("codigoRF")) {
     unsigned long cod = strtoul(server.arg("codigoRF").c_str(), nullptr, 10);
     if (cod > 0) {
-      enviarRF(cod & 0xFFFFFF);
-      Serial.printf("🧪 Test RF: %lu\n", cod);
-      anadirLog("TEST", "📻 RF enviado: " + String(cod));
+      String quien;
+      int r = enviarRF(cod & 0xFFFFFF, quien);
+      anadirLog("TEST", "📻 RF " + String(cod) + (r == ENVIO_SI ? " enviado por " : r == ENVIO_NO ? " sin enviar: " : ": ") + quien);
     }
   }
   server.sendHeader("Location", "/log");
@@ -422,6 +434,7 @@ void handleEstado() {
   String j = "{\"uptime\":\"" + formatUptime(millis()) + "\",\"ver\":\"" VERSION_WD "\",\"ip\":\"" + WiFi.localIP().toString() + "\"";
   j.reserve(1800);
   j += ",\"ssid\":\"" + jsonEscape(WiFi.SSID()) + "\",\"rssi\":" + String(WiFi.RSSI()) + ",\"canal\":" + String(WiFi.channel());
+  if (perif.temp) j += ",\"temp\":" + (tempValida ? "[" + String(tempC, 1) + "," + String(tempH, 0) + "]" : String("[]"));
   uint32_t huella;
   uint32_t tamFoto = fotoInfo(&huella);
   j += ",\"foto\":" + String(tamFoto ? huella : 0);
@@ -470,7 +483,7 @@ void handleApiBotones() {
   for (int i = 0; i < numBotones; i++) {
     const BotonWeb& b = botones[i];
     j += String(i ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(b.id);
-    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(b.tipo == BOTON_RF ? b.estado : estadoID[b.id]) + "}";
+    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(b.tipo == BOTON_ESPNOW ? estadoID[b.id] : b.estado) + "}";
     mandarTrozo(j);
   }
   j += "]}";
@@ -483,6 +496,33 @@ void handleGuardarBotones() {
   String error = ponerBotones(server.arg("b"));
   if (error.length()) { server.send(400, "text/plain; charset=utf-8", error); return; }
   if (!guardarBotonesNVS()) { server.send(500, "text/plain; charset=utf-8", "No caben en la memoria: se perderán al reiniciar"); return; }
+  server.send(200, "text/plain", "ok");
+}
+
+// ============================================================
+// 🧩 PERIFÉRICOS
+// ============================================================
+void handleApiPerifericos() {
+  if (!checkAuth()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  String j = "{\"p\":[" + perifTexto() + "],\"rf\":\"" + emisorRF() + "\",\"cc\":" + String(ccPresente ? "true" : "false");
+  j.replace("|", ",");
+  j += ",\"temp\":" + (tempValida ? "[" + String(tempC, 1) + "," + String(tempH, 0) + "]" : String("[]"));
+  j += ",\"ir\":" + String(irUltimo) + ",\"irn\":" + String(irCuenta) + ",\"max\":" + String(MAX_TABLEROS) + ",\"t\":[";
+  // La contraseña no sale nunca: solo si la hay
+  for (int i = 0; i < numTableros; i++)
+    j += String(i ? "," : "") + "{\"n\":\"" + jsonEscape(tableros[i].nombre) + "\",\"ip\":\"" + jsonEscape(tableros[i].ip) + "\",\"c\":" + (tableros[i].clave.length() ? "true" : "false") + ",\"a\":" + (tableros[i].activo ? "true" : "false") + "}";
+  server.send(200, "application/json", j + "]}");
+}
+
+void handleGuardarPerifericos() {
+  if (!checkAuth()) return;
+  if (!server.hasArg("p") || !server.hasArg("t")) { server.send(400, "text/plain; charset=utf-8", "Faltan los datos"); return; }
+  String error = ponerTableros(server.arg("t"));
+  if (error.length()) { server.send(400, "text/plain; charset=utf-8", error); return; }
+  ponerPerif(server.arg("p"));
+  iniciarPerifericos();
+  if (!guardarPerifNVS()) { server.send(500, "text/plain; charset=utf-8", "No caben en la memoria: se perderán al reiniciar"); return; }
   server.send(200, "text/plain", "ok");
 }
 
@@ -654,6 +694,8 @@ void handleExportNVS() {
   json += "    \"orden\": \""    + ordenTexto() + "\",\n";
   json += "    \"titulos\": \""  + jsonEscape(titulosTexto()) + "\",\n";
   json += "    \"botones\": \""  + jsonEscape(botonesTexto()) + "\",\n";
+  json += "    \"perif\": \""    + perifTexto() + "\",\n";
+  json += "    \"tableros\": \"" + jsonEscape(tablerosTexto()) + "\",\n";
   json += "    \"tgactivo\": "   + String(cfgTgActivo ? "true" : "false") + ",\n";
   json += "    \"tgtoken\": \""  + jsonEscape(cfgTgToken) + "\",\n";
   json += "    \"tgchat\": \""   + jsonEscape(cfgTgChat) + "\",\n";
@@ -812,6 +854,10 @@ static bool aplicarImportJSON(const String& json) {
   if (jsonStr(cfg, "titulos", v)) ponerTitulos(v);
   if (jsonStr(cfg, "orden", v) && ponerOrden(v)) guardarOrdenNVS();
   if (jsonStr(cfg, "botones", v) && ponerBotones(v).length() == 0) guardarBotonesNVS();
+  bool hayPerif = jsonStr(cfg, "perif", v);
+  if (hayPerif) ponerPerif(v);
+  if (jsonStr(cfg, "tableros", v)) hayPerif |= ponerTableros(v).length() == 0;
+  if (hayPerif) { guardarPerifNVS(); iniciarPerifericos(); }
   if (jsonStr(cfg, "tgtoken", v)) cfgTgToken = limpiarTexto(v);
   if (jsonStr(cfg, "tgchat", v))  cfgTgChat  = limpiarTexto(v);
   if (jsonLong(cfg, "intervalo", n)) cfgIntervalo = constrain((int)n, 5, 300);
@@ -1374,6 +1420,9 @@ void iniciarServidorWeb() {
   server.on("/probarTelegram",      HTTP_POST, handleProbarTelegram);
   server.on("/update",              HTTP_GET,  handleUpdate);
   server.on("/update",              HTTP_POST, handleUpdateFin, handleUpdateSubida);
+  server.on("/perifericos",         HTTP_GET,  []() { paginaFija(PAG_PERIFERICOS); });
+  server.on("/perifericos",         HTTP_POST, handleGuardarPerifericos);
+  server.on("/api/perifericos",     HTTP_GET,  handleApiPerifericos);
   server.on("/botones",             HTTP_GET,  []() { paginaFija(PAG_BOTONES); });
   server.on("/botones",             HTTP_POST, handleGuardarBotones);
   server.on("/api/botones",         HTTP_GET,  handleApiBotones);
