@@ -196,7 +196,10 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
   }
   if (b.tipo != BOTON_ESPNOW) aviso = "Lo ha mandado: " + quien + (aviso.length() ? ". " + aviso : "");
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (afecta[i] && alimenta[i]) ponerAdrede(i, false);
-  anadirLog(b.nombre, String("🎛️ ") + (encender ? "Encendido" : "Apagado") + " desde los botones" +
+  // Con un solo código no manda lo que se pide, sino cómo queda (y a veces no se sabe)
+  bool codigo = esRF(b.tipo) || b.tipo == BOTON_IR;
+  const char* que = !codigo ? (encender ? "Encendido" : "Apagado") : b.estado == EST_ON ? "Encendido" : b.estado == EST_OFF ? "Apagado" : "Pulsado (no se sabe cómo queda)";
+  anadirLog(b.nombre, String("🎛️ ") + que + " desde los botones" + (codigo || b.tipo == BOTON_TABLERO ? ", por " + quien : String()) +
             (b.tipo == BOTON_ESPNOW ? (*confirma ? " (confirmado)" : " (el enchufe no ha confirmado)") : ""));
   return "";
 }
