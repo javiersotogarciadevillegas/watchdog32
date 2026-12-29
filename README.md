@@ -19,6 +19,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v3.5:** ⏰ **Horarios** (`WatchdogHorario.cpp`): cada botón puede tener su franja de encendido o de apagado, con días, y con «🔒 Obligatorio» se corrige al minuto si alguien lo cambia. 📋 Un horario se copia a varios botones de una vez. ⏲️ Temporizador de una sola vez. ⏸️ La pausa dura lo que se elija (hasta 7 días, o hasta quitarla) y se recuerda aunque se vaya la luz. El horario va con el enchufe, no con el botón, y manda sobre «Siempre encendido». Caben 60. 🔧 Si un aparato tiene el relé puesto al revés en su ficha (se encendía y a los 5 s se apagaba), se corrige solo.
+
 **v3.4:** 🔒 **Siempre encendido** (en 👁️ Qué se vigila y en la ficha). Si alguien apaga ese aparato desde un tablero, la Alexa o un botón, el Watchdog lo vuelve a encender al minuto, lo apunta y avisa por Telegram. Sin marcar, sigue respetando lo apagado a propósito. En pausa no lo enciende. Hace falta ESP-NOW o dos códigos RF. En la ayuda, cómo probar que el Watchdog funciona.
 
 **v3.3:** las luces van con el **enchufe** (nº ESP-NOW o código RF), no con el número del botón (`WatchdogSincro.cpp`; el reparto, en `EstadoCompartido.h`, es el mismo archivo que llevan los tableros V_31_14_4 y V_31_5_13_4-223). Si el B1 de un tablero y el B14 de otro mandan lo mismo, se encienden los dos. Vale para los 36 botones y va por el WiFi (UDP 4215, a toda la red) y por ESP-NOW. Hay que actualizar también los tableros: los mensajes antiguos (0xB1/0xB2) ya no se usan. Se instala por OTA si ya está puesta la v3.2; si no, la primera vez por USB (ver v3.2).

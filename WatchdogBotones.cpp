@@ -45,11 +45,14 @@ void ponerAdrede(int i, bool apagado) {
 }
 
 // Marcado 🔒 Siempre encendido y sabemos encenderlo (con un solo código RF no se sabe si se enciende o se apaga)
-static bool puedeSiempre(const Dispositivo& d) {
-  return d.siempre && d.activo && (d.usarESPNOW || (d.usarRF && d.codigoRF && d.codigoRFon && d.codigoRFon != d.codigoRF));
+static bool sabeEncender(const Dispositivo& d) {
+  return d.activo && (d.usarESPNOW || (d.usarRF && d.codigoRF && d.codigoRFon && d.codigoRFon != d.codigoRF));
 }
 
-bool vuelveSolo(int i) { return apagadoAdrede[i] && puedeSiempre(dispositivos[i]) && !enPausa(i); }
+// En las horas en que su horario lo quiere apagado, la marca no vale
+bool vuelveSolo(int i) {
+  return apagadoAdrede[i] && exigido[i] != EXIGE_APAGADO && (dispositivos[i].siempre || exigido[i] == EXIGE_ENCENDIDO) && sabeEncender(dispositivos[i]) && !enPausa(i);
+}
 
 // ── Guardar y leer: "nombre|tipo|id|rfon|rfoff|tab;nombre|..." ───
 // tab = tablero × 100 + botón (0 = hecho a mano)
@@ -114,6 +117,7 @@ String ponerBotones(const String& texto) {
 }
 
 bool guardarBotonesNVS() {
+  repasarHorarios = true;
   refrescarRutas();
   Preferences p;
   if (!p.begin("wdestado", false)) return false;
@@ -169,7 +173,7 @@ void cargarBotonesNVS() {
 }
 
 // ── ¿Qué aparatos vigilados alimenta el enchufe de este botón? ─
-static bool esSuEnchufe(const BotonWeb& b, const Dispositivo& d) {
+bool esSuEnchufe(const BotonWeb& b, const Dispositivo& d) {
   if (d.ip.length() == 0) return false;
   if (idEsp(b)) return d.usarESPNOW && d.numBoton == idEsp(b);
   if (!esRF(b.tipo)) return false;
@@ -221,7 +225,7 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
   // Primero se apunta que lo apagas tú y luego se corta: así la vigilancia no se adelanta
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (afecta[i] && !alimenta[i]) {
     ponerAdrede(i, true);
-    aviso = vuelveSolo(i) ? "🔒 «" + dispositivos[i].nombre + "» está en Siempre encendido: volverá solo en 1 minuto. Para dejarlo apagado, ponlo en pausa"
+    aviso = vuelveSolo(i) ? "🔒 «" + dispositivos[i].nombre + "» tiene que estar encendido: volverá solo en 1 minuto. Para dejarlo apagado, ponlo en pausa"
                           : "Mientras esté apagado, «" + dispositivos[i].nombre + "» no se vigila";
   }
 
@@ -278,13 +282,14 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
     anadirLog(b.nombre, "🎛️ Orden sin hacer: " + quien);
     return "No se ha podido: " + quien;
   }
+  if (aviso.length() == 0) aviso = avisoHorario(b, encender);
   if (porOtro.length()) aviso = (b.tab ? "Lo ha mandado: " : "El enchufe no contestaba al Watchdog: se lo ha mandado también ") + porOtro + (aviso.length() ? ". " + aviso : "");
   if (b.tipo != BOTON_ESPNOW) aviso = "Lo ha mandado: " + quien + (aviso.length() ? ". " + aviso : "");
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (afecta[i] && alimenta[i]) ponerAdrede(i, false);
   // Con un solo código no manda lo que se pide, sino cómo queda (y a veces no se sabe)
   bool codigo = !b.tab && (esRF(b.tipo) || b.tipo == BOTON_IR);
   const char* que = !codigo ? (encender ? "Encendido" : "Apagado") : b.estado == EST_ON ? "Encendido" : b.estado == EST_OFF ? "Apagado" : "Pulsado (no se sabe cómo queda)";
-  anadirLog(b.nombre, String("🎛️ ") + que + " desde los botones" + (b.tipo != BOTON_ESPNOW ? ", por " + quien : porOtro.length() ? (b.tab ? ", por " : ", también por ") + porOtro : String()) +
+  anadirLog(b.nombre, String("🎛️ ") + que + " " + origenOrden + (b.tipo != BOTON_ESPNOW ? ", por " + quien : porOtro.length() ? (b.tab ? ", por " : ", también por ") + porOtro : String()) +
             (b.tipo == BOTON_ESPNOW ? (*confirma ? " (confirmado)" : " (el enchufe no ha confirmado)") : ""));
   return "";
 }

@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v3.4"
+#define VERSION_WD      "v3.5"
 #define FECHA_WD        "30/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -71,6 +71,11 @@
 
 // Sin WiFi durante tanto tiempo, el Watchdog se reinicia a sí mismo
 #define SIN_WIFI_REINICIO_MS (60UL * 60UL * 1000UL)
+
+// ⏰ Horarios y pausas
+#define MAX_HORARIOS    60
+#define MAX_PAUSA_MIN   (7 * 24 * 60)
+#define PAUSA_SIN_FIN   0xFFFFFFFFUL   // hasta que se quite a mano
 
 // 🔒 Siempre encendido: cuánto se espera antes de volver a encender lo que alguien ha apagado
 #define ESPERA_SIEMPRE_MS   60000UL
@@ -385,6 +390,24 @@ String ponerBotones(const String& texto);
 bool   guardarBotonesNVS();
 void   cargarBotonesNVS();
 String pulsarBoton(int n, bool encender, bool* confirma, String& aviso);
+bool   esSuEnchufe(const BotonWeb& b, const Dispositivo& d);   // aparato CON IP que cuelga de ese botón
+// ⏰ Horarios, temporizadores y pausas (WatchdogHorario.cpp)
+enum { H_HAY = 1, H_OBLIGATORIO = 2, H_APAGADO = 4, H_RESTO_LIBRE = 8 };   // H_APAGADO: en la franja tiene que estar apagado
+enum { EXIGE_NADA = 0, EXIGE_APAGADO = 1, EXIGE_ENCENDIDO = 2 };
+extern volatile uint8_t exigido[MAX_DISPOSITIVOS];         // qué dice ahora el horario de cada aparato
+extern bool             repasarHorarios;                   // los botones han cambiado
+extern const char*      origenOrden;                       // para el registro: quién pulsa
+void   cargarHorarios();
+void   atenderHorarios();
+String horariosTexto();
+void   ponerHorarios(const String& texto);
+String cambiarHorario(const String& clave, const String& v);
+String ponerTemporizador(const String& clave, bool on, int minutos, String& aviso);
+String pausarMando(const String& clave, int minutos);
+void   ponerPausa(int i, int minutos);                     // 0 la quita, -1 hasta que se quite
+String horarioJSON(const BotonWeb& b);
+String avisoHorario(const BotonWeb& b, bool on);
+String duracion(int minutos);
 // 🔗 Aparatos y botones unidos (WatchdogEnlace.cpp)
 bool   mismoEnchufe(const Dispositivo& d, const BotonWeb& b);
 int    botonDeAparato(const Dispositivo& d);             // -1 = ninguno

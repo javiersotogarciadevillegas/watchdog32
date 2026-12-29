@@ -299,7 +299,7 @@ void revisarTemporizadores() {
       reenviosOn[i] = 0;
       rfFalta[i]    = false;
       bool conf = ordenEnchufe(i, s, true, s.usarRF && s.codigoRFon && s.codigoRFon != s.codigoRF);
-      anadirLog(s.nombre, String("🔒 Siempre encendido: lo habían apagado y lo he vuelto a encender") + (conf ? " (confirmado por el enchufe)" : ""));
+      anadirLog(s.nombre, String(s.siempre ? "🔒 Siempre encendido" : "⏰ Por su horario") + ": lo habían apagado y lo he vuelto a encender" + (conf ? " (confirmado por el enchufe)" : ""));
       avisar("🔒 " + s.nombre + ": lo habían apagado y lo he vuelto a encender.");
       continue;
     }
@@ -493,6 +493,7 @@ void setup() {
   cargarPendientesNVS();
   cargarBotonesNVS();
   cargarPerifNVS();
+  cargarHorarios();
   enlazarAlArrancar();
   cargarSincro();
 
@@ -548,6 +549,7 @@ void loop() {
   atenderPerifericos();
   atenderAvisosEnchufe();
   atenderSincro();
+  atenderHorarios();
 #if CON_OTA_ARDUINO
   ArduinoOTA.handle();
 #endif

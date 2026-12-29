@@ -159,14 +159,12 @@ void handleAccion() {
   if (a == "reiniciar" && server.hasArg("i") && i >= 0 && i < MAX_DISPOSITIVOS) {
     pedirReinicio[i] = true;                    // lo hace la tarea de vigilancia
   } else if (a == "pausa") {
-    int min = constrain((int)server.arg("min").toInt(), 0, 24 * 60);
+    int min = constrain((int)server.arg("min").toInt(), -1, MAX_PAUSA_MIN);
     if (i < 0) {
-      pausaTodoDesde = millis(); pausaTodoMs = min * 60000UL;
-      if (min == 0) for (int k = 0; k < MAX_DISPOSITIVOS; k++) pausaMs[k] = 0;
-      anadirLog("SISTEMA", min ? "⏸️ Vigilancia en pausa " + String(min) + " min" : String("▶️ Vigilancia reanudada"));
+      pausaTodoDesde = millis(); pausaTodoMs = constrain(min, 0, 24 * 60) * 60000UL;
+      anadirLog("SISTEMA", min ? "⏸️ Vigilancia en pausa " + duracion(min) : String("▶️ Vigilancia reanudada"));
     } else if (i < MAX_DISPOSITIVOS) {
-      pausaDesde[i] = millis(); pausaMs[i] = min * 60000UL;
-      anadirLog(dispositivos[i].nombre, min ? "⏸️ En pausa " + String(min) + " min" : String("▶️ Reanudado"));
+      ponerPausa(i, min);
     }
   } else if (a == "porip" || a == "orden") {      // cómo se enseñan los aparatos
     if (a == "porip") ordenPorIP = server.arg("v") == "1";
@@ -201,6 +199,11 @@ void handleAccion() {
     String aviso, error = pulsarBoton(i, server.arg("v") == "1", &conf, aviso);
     if (error.length()) { server.send(409, "application/json", "{\"error\":\"" + jsonEscape(error) + "\"}"); return; }
     server.send(200, "application/json", "{\"ok\":true,\"conf\":" + String(conf ? "true" : "false") + ",\"aviso\":\"" + jsonEscape(aviso) + "\"}");
+    return;
+  } else if (a == "horario" || a == "crono" || a == "pausab") {   // ⏰ de un botón
+    int min = constrain((int)server.arg("min").toInt(), a == "crono" ? 0 : -1, MAX_PAUSA_MIN);
+    String aviso, error = a == "horario" ? cambiarHorario(server.arg("k"), server.arg("v")) : a == "crono" ? ponerTemporizador(server.arg("k"), server.arg("v") == "1", min, aviso) : pausarMando(server.arg("k"), min);
+    server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error.length() ? error : aviso);
     return;
   } else if (a == "leertab") {                    // 📥 copiar los botones de un tablero
     if (i < 0 || i >= numTableros || server.arg("ip") != tableros[i].ip) { server.send(409, "text/plain; charset=utf-8", "Los tableros han cambiado: recarga la página"); return; }
@@ -467,6 +470,15 @@ void handleTestESP() {
 // ============================================================
 // ESTADO JSON — lo pide el panel cada 3 s
 // ============================================================
+// Vacía si todavía no se sabe
+static String horaCorta() {
+  time_t t = time(nullptr);
+  if (t < 1700000000) return "";
+  struct tm tm; localtime_r(&t, &tm);
+  char b[8]; strftime(b, sizeof(b), "%H:%M", &tm);
+  return b;
+}
+
 static uint32_t restanS(unsigned long desde, unsigned long dura) {
   unsigned long t = millis() - desde;
   return dura && t < dura ? (dura - t) / 1000 + 1 : 0;
@@ -484,7 +496,7 @@ void handleEstado() {
   uint32_t tamFoto = fotoInfo(&huella);
   j += ",\"foto\":" + String(tamFoto ? huella : 0);
   j += ",\"porip\":" + String(ordenPorIP ? "true" : "false") + ",\"red\":" + String(estadoRed) + ",\"clave1234\":" + String(cfgWebPass == "1234" ? "true" : "false");
-  j += ",\"pausa\":" + String(restanS(pausaTodoDesde, pausaTodoMs)) + ",\"arranque\":" + String(restanS(0, ESPERA_ARRANQUE_MS)) + ",\"aps\":[";
+  j += ",\"hora\":\"" + horaCorta() + "\",\"pausa\":" + String(restanS(pausaTodoDesde, pausaTodoMs)) + ",\"arranque\":" + String(restanS(0, ESPERA_ARRANQUE_MS)) + ",\"aps\":[";
   bool primero = true;
   for (int k = 0; k < MAX_ORDEN; k++) {
     int i = ordenVista[k];                       // en el orden que ha colocado el usuario
@@ -524,7 +536,7 @@ void handleEstado() {
     if (duda.length()) j += ",\"dud\":\"" + duda + "\"";
     j += ",\"mir\":" + String(tiempoMirado[i] ? (long)((millis() - tiempoMirado[i]) / 1000) : -1L);
     j += ",\"tot\":" + String(reiniciosTotales[i]) + ",\"fecha\":\"" + fecha + "\",\"enchufe\":" + String(confirmado[i]);
-    j += ",\"metodo\":" + String(d.usarESPNOW || (d.usarRF && d.codigoRF) ? "true" : "false") + ",\"pausa\":" + String(restanS(pausaDesde[i], pausaMs[i])) + "}";
+    j += ",\"metodo\":" + String(d.usarESPNOW || (d.usarRF && d.codigoRF) ? "true" : "false") + ",\"pausa\":" + String(pausaMs[i] == PAUSA_SIN_FIN ? -1L : (long)restanS(pausaDesde[i], pausaMs[i])) + (n >= 0 ? horarioJSON(botones[n]) : String()) + "}";
     mandarTrozo(j);
   }
   // Botones encendidos que no están en 📡 Aparatos
@@ -553,7 +565,7 @@ void handleApiBotones() {
   bool todos = !server.hasArg("s"), mano = server.arg("s") == "m";
   int s = server.arg("s").toInt(), n = 0;
   for (int i = 0; i < numBotones; i++) n += botones[i].tab == 0;
-  String j = "{\"max\":" + String(MAX_A_MANO) + ",\"n\":" + String(numBotones) + ",\"mano\":" + String(n) + ",\"tab\":" + String(sincroOido()) + ",\"rf\":" + (emisorRF()[0] ? "true" : "false") + ",\"tabs\":[";
+  String j = "{\"max\":" + String(MAX_A_MANO) + ",\"n\":" + String(numBotones) + ",\"mano\":" + String(n) + ",\"tab\":" + String(sincroOido()) + ",\"rf\":" + (emisorRF()[0] ? "true" : "false") + ",\"hora\":\"" + horaCorta() + "\",\"tabs\":[";
   int cuantos = 0;
   for (int i = 0; i < numTableros + MAX_LEIDOS; i++) {   // los de 🧩 Periféricos y los leídos que ya no están ahí
     int de = -1;
@@ -571,10 +583,10 @@ void handleApiBotones() {
     if (!todos && (mano ? b.tab > 0 : b.tab == 0 || b.nt != s)) continue;
     j += String(primero ? "" : ",") + "{\"i\":" + String(i) + ",\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(b.id);
     primero = false;
-    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(estadoBoton(b)) + ",\"tab\":" + String(b.tab);
+    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(estadoBoton(b)) + ",\"tab\":" + String(b.tab) + ",\"nt\":" + String(b.nt);
     int k = aparatoDeBoton(b);
     if (k >= 0 && dispositivos[k].ip.length()) j += ",\"ap\":\"" + jsonEscape(dispositivos[k].nombre.length() ? dispositivos[k].nombre : dispositivos[k].ip) + "\"";
-    j += "}";
+    j += horarioJSON(b) + "}";
     mandarTrozo(j);
   }
   j += "]}";
@@ -790,6 +802,7 @@ void handleExportNVS() {
   json += "    \"titulos\": \""  + jsonEscape(titulosTexto()) + "\",\n";
   json += "    \"leidos\": \""  + leidosTexto() + "\",\n";
   json += "    \"botones\": \""  + jsonEscape(botonesTexto()) + "\",\n";
+  json += "    \"horarios\": \"" + horariosTexto() + "\",\n";
   json += "    \"perif\": \""    + perifTexto() + "\",\n";
   json += "    \"tableros\": \"" + jsonEscape(tablerosTexto()) + "\",\n";
   json += "    \"tgactivo\": "   + String(cfgTgActivo ? "true" : "false") + ",\n";
@@ -954,6 +967,7 @@ bool aplicarImportJSON(const String& json) {
   if (jsonStr(cfg, "leidos", v)) ponerLeidos(v);
   else ponerLeidos("");
   if (jsonStr(cfg, "botones", v) && ponerBotones(v).length() == 0) guardarBotonesNVS();
+  ponerHorarios(jsonStr(cfg, "horarios", v) ? v : String());
   bool hayPerif = jsonStr(cfg, "perif", v);
   if (hayPerif) ponerPerif(v);
   if (jsonStr(cfg, "tableros", v)) hayPerif |= ponerTableros(v).length() == 0;

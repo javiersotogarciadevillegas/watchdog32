@@ -406,7 +406,19 @@ void ejecutarCicloPing() {
     }
     uint8_t teniaFallos = fallosActuales[i], teniaReinicios = reiniciosSeguidos[i];
     if (vivo) { fallosActuales[i] = 0; reiniciosSeguidos[i] = 0; tiempoUltimoOK[i] = millis(); }
+    // Relé puesto al revés en su ficha: dice que funciona con el enchufe APAGADO, pero contesta con
+    // el enchufe ENCENDIDO. Así, al reiniciarlo, lo encendería y a los 5 s lo apagaría.
+    static uint8_t alReves[MAX_DISPOSITIVOS];
+    bool on = d.usarESPNOW && (estadoID[d.numBoton] == EST_ON || estadoID[d.numBoton] == EST_ON_CONF);
+    alReves[i] = vivo && on && !d.estadoESP ? alReves[i] + 1 : 0;
+    bool corregir = alReves[i] >= 4 && !dispositivos[i].estadoESP;
+    if (corregir) { dispositivos[i].estadoESP = true; alReves[i] = 0; }
     xSemaphoreGive(watchdogMutex);
+    if (corregir) {
+      guardarDispositivoNVS(i);
+      anadirLog(d.nombre, "🔧 Tenía el relé puesto al revés en su ficha (por eso se apagaba a los pocos segundos de encenderse). Corregido");
+      avisar("🔧 " + d.nombre + ": tenía el relé puesto al revés en su ficha. Lo he corregido.");
+    }
 
     if (vivo && teniaReinicios > 0 && !d.usarESPNOW && !d.usarRF) {
       anadirLog(d.nombre, "✅ Vuelve a responder");
