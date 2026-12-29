@@ -82,7 +82,7 @@ void handleApiDispositivos() {
     j += "{\"nom\":\"" + jsonEscape(d.nombre) + "\",\"ip\":\"" + jsonEscape(d.ip) + "\",\"mac\":\"" + macToString(d.mac) + "\"";
     j += ",\"tipo\":" + String(d.tipo) + ",\"pto\":" + String(d.puerto) + ",\"bot\":" + String(d.numBoton) + ",\"est\":" + String(d.estadoESP ? 1 : 0);
     j += ",\"rf\":" + String(d.codigoRF) + ",\"rfon\":" + String(d.codigoRFon);
-    j += ",\"uESP\":" + String(d.usarESPNOW ? "true" : "false") + ",\"uRF\":" + String(d.usarRF ? "true" : "false") + ",\"act\":" + String(d.activo ? "true" : "false");
+    j += ",\"uESP\":" + String(d.usarESPNOW ? "true" : "false") + ",\"uRF\":" + String(d.usarRF ? "true" : "false") + ",\"act\":" + String(d.activo ? "true" : "false") + ",\"smp\":" + String(d.siempre ? "true" : "false");
     j += ",\"mFal\":" + String(d.maxFallos) + ",\"tAp\":" + String(d.tApagado) + ",\"tGr\":" + String(d.tGracia) + ",\"pos\":" + String(pos[i]) + "}";
     mandarTrozo(j);
   }
@@ -119,6 +119,7 @@ void handleGuardarDispositivos() {
     d.usarESPNOW = server.hasArg(pre + "uESP");
     d.usarRF     = server.hasArg(pre + "uRF");
     d.activo     = server.hasArg(pre + "act");
+    d.siempre    = server.hasArg(pre + "smp");
     d.maxFallos  = (uint8_t) constrain((int)server.arg(pre + "mFal").toInt(), 1, MAX_FALLOS_LIM);
     d.tApagado   = (uint8_t) constrain((int)server.arg(pre + "tAp").toInt(),  1, MAX_T_APAGADO);
     d.tGracia    = (uint16_t)constrain((int)server.arg(pre + "tGr").toInt(),  MIN_T_GRACIA, MAX_T_GRACIA);
@@ -501,7 +502,7 @@ void handleEstado() {
     bool solo = d.ip.length() == 0 && n >= 0;             // sin IP: solo se enciende y se apaga
     uint8_t e = solo ? estadoBoton(botones[n]) : d.usarESPNOW ? estadoID[d.numBoton] : EST_NOSE;
     int corriente = e == EST_NOSE ? 0 : (e == EST_ON || e == EST_ON_CONF) == (solo || d.estadoESP) ? 2 : 1;
-    const char* est = solo ? "solo" : esperandoReencender[i] ? "apagado" : apagadoAdrede[i] ? "adrede" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
+    const char* est = solo ? "solo" : esperandoReencender[i] ? "apagado" : vuelveSolo(i) ? "vuelve" : apagadoAdrede[i] ? "adrede" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
                     : enPausa(i) ? "pausa" : ultimoResultado[i] == R_VIVO ? "ok" : ultimoResultado[i] == R_A_MEDIAS ? "medias"
                     : ultimoResultado[i] == R_MUERTO ? (enRed[i] ? "enred" : "caido") : "esperando";
     String fecha;
@@ -820,6 +821,7 @@ void handleExportNVS() {
     json += "\"usarESPNOW\": "  + String(dispositivos[i].usarESPNOW ? "true" : "false") + ",";
     json += "\"usarRF\": "      + String(dispositivos[i].usarRF     ? "true" : "false") + ",";
     json += "\"activo\": "      + String(dispositivos[i].activo     ? "true" : "false") + ",";
+    json += "\"siempre\": "     + String(dispositivos[i].siempre    ? "true" : "false") + ",";
     json += "\"maxFallos\": "   + String(dispositivos[i].maxFallos) + ",";
     json += "\"tApagado\": "    + String(dispositivos[i].tApagado)  + ",";
     json += "\"codigoRFon\": "  + String(dispositivos[i].codigoRFon) + ",";
@@ -1000,6 +1002,7 @@ bool aplicarImportJSON(const String& json) {
     if (jsonBool(obj, "usarESPNOW", b)) d.usarESPNOW = b;
     if (jsonBool(obj, "usarRF", b))     d.usarRF     = b;
     if (jsonBool(obj, "activo", b))     d.activo     = b;
+    if (jsonBool(obj, "siempre", b))    d.siempre    = b;
     if (jsonLong(obj, "maxFallos", n)) d.maxFallos = (uint8_t) constrain((int)n, 1, MAX_FALLOS_LIM);
     if (jsonLong(obj, "tApagado", n))  d.tApagado  = (uint8_t) constrain((int)n, 1, MAX_T_APAGADO);
     if (jsonLong(obj, "codigoRFon", n)) d.codigoRFon = (uint32_t)n & 0xFFFFFF;

@@ -11,8 +11,8 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v3.3"
-#define FECHA_WD        "28/12/2026"
+#define VERSION_WD      "v3.4"
+#define FECHA_WD        "30/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
 
@@ -71,6 +71,9 @@
 
 // Sin WiFi durante tanto tiempo, el Watchdog se reinicia a sí mismo
 #define SIN_WIFI_REINICIO_MS (60UL * 60UL * 1000UL)
+
+// 🔒 Siempre encendido: cuánto se espera antes de volver a encender lo que alguien ha apagado
+#define ESPERA_SIEMPRE_MS   60000UL
 
 // Cada cuánto revisa la tarea de Core 1 los temporizadores (apagado/gracia)
 #define TICK_TAREA_MS   500
@@ -137,6 +140,7 @@ struct Dispositivo {
   uint32_t codigoRFon;      // Código RF para ENCENDER. 0 = el mismo código para las dos cosas
   uint8_t  tipo;            // Cómo se comprueba: TIPO_WEB, TIPO_PING o TIPO_PUERTO
   uint16_t puerto;          // Puerto de la web o del servicio (80 normalmente)
+  bool     siempre = false; // 🔒 Siempre encendido: si alguien lo apaga, se vuelve a encender solo
 };
 
 // ============================================================
@@ -375,6 +379,7 @@ extern volatile uint8_t estadoID[256];
 extern bool          apagadoAdrede[MAX_DISPOSITIVOS];
 extern unsigned long adredeDesde[MAX_DISPOSITIVOS];
 void   ponerAdrede(int i, bool apagado);
+bool   vuelveSolo(int i);                                  // apagado por alguien, pero marcado 🔒 Siempre encendido
 String botonesTexto(int cuales = 0);
 String ponerBotones(const String& texto);
 bool   guardarBotonesNVS();

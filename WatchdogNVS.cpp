@@ -50,7 +50,7 @@ void guardarConfigNVS() {
 // ============================================================
 // GUARDAR UN DISPOSITIVO — UNA SOLA CLAVE POR DISPOSITIVO
 // Formato: "nombre|ip|mac|numBoton|estadoESP|codigoRF|usarESP|usarRF|activo|maxFallos|tApagado|tGracia"
-// v2.0 añade al final "|codigoRFon|tipo|puerto" (lo guardado con versiones anteriores sigue valiendo)
+// v2.0 añade al final "|codigoRFon|tipo|puerto" y v3.4 "|siempre" (lo guardado con versiones anteriores sigue valiendo)
 // Los huecos vacíos no se guardan (la memoria NVS es pequeña). Devuelve false si no ha cabido.
 // ============================================================
 bool guardarDispositivoNVS(int idx) {
@@ -71,7 +71,8 @@ bool guardarDispositivoNVS(int idx) {
   data +=       String(dispositivos[idx].tGracia)                    + "|";
   data +=       String(dispositivos[idx].codigoRFon)                 + "|";
   data +=       String(dispositivos[idx].tipo)                       + "|";
-  data +=       String(dispositivos[idx].puerto);
+  data +=       String(dispositivos[idx].puerto)                     + "|";
+  data +=       String(dispositivos[idx].siempre    ? "1" : "0");
 
   String key = "dev" + String(idx); // clave: dev0, dev1 ... dev49
 
@@ -125,10 +126,10 @@ void cargarDispositivoNVS(int idx) {
   if (data.length() == 0) return; // sin datos guardados — mantener defaults
 
   // Deserializar — separar por |
-  String campos[15];
+  String campos[16];
   int campo = 0;
   int start = 0;
-  for (int i = 0; i <= (int)data.length() && campo < 15; i++) {
+  for (int i = 0; i <= (int)data.length() && campo < 16; i++) {
     if (i == (int)data.length() || data[i] == '|') {
       campos[campo++] = data.substring(start, i);
       start = i + 1;
@@ -162,6 +163,7 @@ void cargarDispositivoNVS(int idx) {
     dispositivos[idx].tipo       = (uint8_t) constrain((int)campos[13].toInt(), 0, 3);
     dispositivos[idx].puerto     = (uint16_t)constrain((int)campos[14].toInt(), 1, 65535);
   }
+  dispositivos[idx].siempre = campo >= 16 && campos[15] == "1";
 }
 
 // ============================================================

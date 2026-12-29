@@ -243,7 +243,8 @@ void atenderAvisosEnchufe() {
     bool corriente = (avisoEnchufe[d.numBoton] == 2) == d.estadoESP;
     if (!corriente && !apagadoAdrede[i]) {
       ponerAdrede(i, true);
-      anadirLog(d.nombre, "🎛️ Apagado desde otro sitio (tablero, Alexa...): no se vigila hasta que se encienda");
+      anadirLog(d.nombre, vuelveSolo(i) ? "🔒 Lo han apagado desde otro sitio (tablero, Alexa...): se vuelve a encender en 1 minuto"
+                                        : "🎛️ Apagado desde otro sitio (tablero, Alexa...): no se vigila hasta que se encienda");
     } else if (corriente && apagadoAdrede[i]) ponerAdrede(i, false);
   }
   for (int k = 0; k < 256; k++) if (avisoEnchufe[k]) avisoEnchufe[k] = 0;
@@ -291,6 +292,17 @@ bool ordenEnchufe(int idx, const Dispositivo& d, bool alimentar, bool conRF) {
 // ============================================================
 void revisarTemporizadores() {
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
+    // 🔒 Siempre encendido: alguien lo ha apagado, así que se le devuelve la corriente
+    if (vuelveSolo(i) && millis() - adredeDesde[i] >= ESPERA_SIEMPRE_MS) {
+      Dispositivo s = dispositivos[i];
+      ponerAdrede(i, false);                         // le da su tiempo para arrancar y se vuelve a vigilar
+      reenviosOn[i] = 0;
+      rfFalta[i]    = false;
+      bool conf = ordenEnchufe(i, s, true, s.usarRF && s.codigoRFon && s.codigoRFon != s.codigoRF);
+      anadirLog(s.nombre, String("🔒 Siempre encendido: lo habían apagado y lo he vuelto a encender") + (conf ? " (confirmado por el enchufe)" : ""));
+      avisar("🔒 " + s.nombre + ": lo habían apagado y lo he vuelto a encender.");
+      continue;
+    }
     bool reencender = false, finGracia = false, repetirOn = false;
     Dispositivo d;
 

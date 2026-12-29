@@ -44,6 +44,13 @@ void ponerAdrede(int i, bool apagado) {
   guardarAdrede();
 }
 
+// Marcado 🔒 Siempre encendido y sabemos encenderlo (con un solo código RF no se sabe si se enciende o se apaga)
+static bool puedeSiempre(const Dispositivo& d) {
+  return d.siempre && d.activo && (d.usarESPNOW || (d.usarRF && d.codigoRF && d.codigoRFon && d.codigoRFon != d.codigoRF));
+}
+
+bool vuelveSolo(int i) { return apagadoAdrede[i] && puedeSiempre(dispositivos[i]) && !enPausa(i); }
+
 // ── Guardar y leer: "nombre|tipo|id|rfon|rfoff|tab;nombre|..." ───
 // tab = tablero × 100 + botón (0 = hecho a mano)
 String lineaBoton(const BotonWeb& b) {
@@ -214,7 +221,8 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
   // Primero se apunta que lo apagas tú y luego se corta: así la vigilancia no se adelanta
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (afecta[i] && !alimenta[i]) {
     ponerAdrede(i, true);
-    aviso = "Mientras esté apagado, «" + dispositivos[i].nombre + "» no se vigila";
+    aviso = vuelveSolo(i) ? "🔒 «" + dispositivos[i].nombre + "» está en Siempre encendido: volverá solo en 1 minuto. Para dejarlo apagado, ponlo en pausa"
+                          : "Mientras esté apagado, «" + dispositivos[i].nombre + "» no se vigila";
   }
 
   int enviado;
