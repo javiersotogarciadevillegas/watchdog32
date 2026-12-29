@@ -26,6 +26,10 @@ int  hwTempTiempos(uint16_t* us, int max, bool dht11);
 // Contesta cualquier cosa encendida, aunque su cortafuegos no deje pasar los pings.
 bool hwEnRed(const uint8_t ip[4], uint8_t mac[6]);
 
+// Las luces que se cuentan los tableros y el Watchdog, por el WiFi de casa (UDP a toda la red)
+void hwLucesEnviar(const uint8_t* d, int n);
+int  hwLucesLeer(uint8_t* d, int max);        // bytes, 0 = nada nuevo
+
 // ── Entender los tiempos (sin tocar pines: se puede probar en el PC) ──
 // NEC: cabecera de 13,5 ms y 32 bits de 1,12 ms (0) o 2,25 ms (1). 0 = no es NEC
 inline uint32_t decodificarNEC(const uint16_t* us, int n) {

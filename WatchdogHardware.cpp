@@ -7,6 +7,8 @@
 #include <esp_netif.h>
 #include <esp_netif_net_stack.h>
 #include <lwip/etharp.h>
+#include <lwip/sockets.h>
+#include "EstadoCompartido.h"
 
 // ── CC1101 (433,92 MHz, OOK). Mismos ajustes que en los tableros ──
 static uint8_t spiByte(uint8_t v) {
@@ -175,4 +177,37 @@ bool hwEnRed(const uint8_t ip[4], uint8_t mac[6]) {
     vTaskDelay(pdMS_TO_TICKS(50));
   }
   return false;
+}
+
+// ── Luces compartidas: UDP a toda la red ──
+static int sockLuces() {
+  static int s = -1;
+  static unsigned long t = 0;
+  if (s >= 0 || (t && millis() - t < 10000)) return s;
+  t = millis() | 1;
+  int n = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP), si = 1;
+  if (n < 0) return -1;
+  struct sockaddr_in a = {};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(LUZ_PUERTO);
+  a.sin_addr.s_addr = htonl(INADDR_ANY);
+  setsockopt(n, SOL_SOCKET, SO_BROADCAST, &si, sizeof(si));
+  if (bind(n, (struct sockaddr*)&a, sizeof(a)) == 0) s = n; else close(n);
+  return s;
+}
+
+void hwLucesEnviar(const uint8_t* d, int n) {
+  int s = sockLuces();
+  if (s < 0) return;
+  struct sockaddr_in a = {};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(LUZ_PUERTO);
+  a.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+  sendto(s, d, n, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof(a));
+}
+
+int hwLucesLeer(uint8_t* d, int max) {
+  int s = sockLuces();
+  int n = s < 0 ? 0 : recv(s, d, max, MSG_DONTWAIT);
+  return n > 0 ? n : 0;
 }

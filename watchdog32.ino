@@ -90,7 +90,6 @@ static volatile bool     ackLlego = false;
 static volatile uint8_t avisoEnchufe[256];     // 1 = apagado y 2 = encendido por otro: lo atiende loop()
 
 static void apuntarEstado(uint8_t id, bool on, bool conf) {
-  sincroCambio(id, on);
   uint8_t antes = estadoID[id];
   if (conf) estadoID[id] = on ? EST_ON_CONF : EST_OFF_CONF;
   else if (antes == EST_NOSE || (antes == EST_ON || antes == EST_ON_CONF) != on) estadoID[id] = on ? EST_ON : EST_OFF;
@@ -204,7 +203,6 @@ bool enviarESPNOWseguro(int controlValue, bool* confirma) {
     for (int t = 0; t < 70 && !ackLlego; t++) delay(10);
   }
   *confirma = ackLlego;
-  if (enviado) sincroCambio(ackId, ackEstado);
   if (!ackLlego && enviado) estadoID[ackId] = ackEstado ? EST_ON : EST_OFF;
   ackId = 0;
   xSemaphoreGive(ordenMutex);

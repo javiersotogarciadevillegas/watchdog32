@@ -1,35 +1,41 @@
 #include "WatchdogWeb.h"
+#include "WatchdogHardware.h"
+#include "EstadoCompartido.h"
 #include <Preferences.h>
 #include <esp_now.h>
+#include <esp_random.h>
 
 // ============================================================
-// 🔄 ESTADO COMPARTIDO CON LOS TABLEROS — «gana el cambio más reciente»
-// Los tableros (V_31_14) se pasan entre ellos qué botones (1-18) están encendidos, con
-// la hora y un contador. El Watchdog participa como uno más: si apagas algo sin ningún
-// tablero encendido, lo guarda y se lo pasa al primero que aparezca. El tablero solo
-// pone sus luces: NO vuelve a mandar la orden a los enchufes.
-// Hasta oír a un tablero por primera vez no se manda ningún estado: el Watchdog no
-// conoce los otros botones y se los apagaría.
+// 🔄 LUCES COMPARTIDAS CON LOS TABLEROS — «gana el cambio más reciente»
+// El Watchdog participa como un tablero más (EstadoCompartido.h es el mismo archivo que
+// llevan ellos, versiones V_31_14_4 y V_31_5_13_4-223). La luz va con el ENCHUFE (nº ESP-NOW o
+// código RF), no con el número del botón: cada tablero puede tener los suyos.
+// Si apagas algo sin ningún tablero encendido, se guarda y se le pasa al primero que
+// aparezca. Solo se ponen luces: NO se vuelve a mandar la orden a los enchufes.
 // ============================================================
-struct __attribute__((packed)) PaqueteSincro {   // 14 bytes, igual que en los tableros
-  uint8_t  tipo;                                 // 0xB1 estado, 0xB2 petición al arrancar
-  uint8_t  marca;                                // 0x5A
-  uint32_t mascara, hora, contador;              // bit i = botón i+1 encendido
-};
+#define MAX_LUCES 160                            // enchufes distintos (4 tableros × 36 y los hechos a mano)
+#define MAX_LUCES_NVS 100                        // y los que se recuerdan al reiniciar
 
-static struct Memoria {
-  uint32_t mascara, hora, contador;              // lo acordado con los tableros
-  uint32_t cambiados, valor;                     // cambios vistos aquí y sin pasar todavía
-  uint32_t base;                                 // 1 = ya se ha oído a un tablero
-  uint8_t  id[256], boton[MAX_BOTONES];          // lo último que se sabe de cada enchufe y botón
-} mem, guardada;
+static uint8_t  idLuz[MAX_LUCES];                // su número ESP-NOW (0 = va por RF)
+static uint8_t  estadoRF[MAX_LUCES];             // los de RF: lo que dicen sus botones
+static int16_t  luzDeBoton[MAX_BOTONES];         // solo los de RF (-1 = ninguna)
+static int      numLuces = 0;
+static bool     sabida[MAX_LUCES];               // ya se sabía cómo estaba
+
+static struct Recuerdo {
+  uint8_t id[256], boton[MAX_BOTONES];           // lo último que se sabe de cada enchufe y botón
+  uint16_t n;
+  struct { uint32_t clave[2], hora, contador; uint32_t on; } luz[MAX_LUCES_NVS];
+} mem;
+static uint32_t guardada = 0;                    // resumen de lo guardado, para no escribir lo mismo
+
+bool repasarYa = true;                           // han cambiado los botones
 
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-static PaqueteSincro cola[6];                    // varios tableros pueden hablar casi a la vez
+static struct { uint8_t n, d[LUZ_MAX_MENSAJE]; } cola[6];   // varios tableros pueden hablar casi a la vez
 static volatile int  enCola = 0;
-static unsigned long tCambio = 0, tEnvio = 0, tOido = 0, tGuardado = 0;
+static unsigned long tOido = 0, tGuardado = 0;
 static bool oido = false;
-static int  peticiones = 0;
 
 static uint8_t sinConfirmar(uint8_t e) { return e == EST_ON_CONF ? EST_ON : e == EST_OFF_CONF ? EST_OFF : e; }
 static bool encendido(uint8_t e) { return e == EST_ON || e == EST_ON_CONF; }
@@ -37,39 +43,13 @@ static bool encendido(uint8_t e) { return e == EST_ON || e == EST_ON_CONF; }
 // Segundos desde el último mensaje de un tablero (-1 = ninguno)
 long sincroOido() { return oido ? (long)((millis() - tOido) / 1000) : -1; }
 
-// Una orden (nuestra o de otro) o una confirmación: apuntar el cambio
-void sincroCambio(int id, bool on) {
-  int n = bitDeId(id);
-  if (!n) return;
-  uint32_t bit = 1UL << (n - 1);
-  portENTER_CRITICAL(&mux);
-  mem.cambiados |= bit;
-  if (on) mem.valor |= bit; else mem.valor &= ~bit;
-  tCambio = millis();
-  portEXIT_CRITICAL(&mux);
-}
-
 // Desde OnDataRecv: solo se copia, lo mira loop(). true = era de los tableros
 bool sincroRecibir(const uint8_t* d, int len) {
-  if (len != (int)sizeof(PaqueteSincro) || (d[0] != 0xB1 && d[0] != 0xB2) || d[1] != 0x5A) return false;
+  if (!esMensajeLuces(d, len)) return false;
   portENTER_CRITICAL(&mux);
-  if (enCola == 6) { memmove(&cola[0], &cola[1], sizeof(cola[0]) * 5); enCola = 5; }   // llena: fuera el más viejo
-  memcpy(&cola[enCola], d, sizeof(cola[0]));
-  enCola = enCola + 1;
+  if (enCola < 6) { cola[enCola].n = len; memcpy(cola[enCola].d, d, len); enCola = enCola + 1; }
   portEXIT_CRITICAL(&mux);
   return true;
-}
-
-static bool masNuevo(uint32_t hA, uint32_t cA, uint32_t hB, uint32_t cB) {
-  return hA && hB && hA != hB ? hA > hB : cA > cB;
-}
-
-static void enviar(uint8_t tipo) {
-  PaqueteSincro p = {tipo, 0x5A, mem.mascara, mem.hora, mem.contador};
-  uint8_t todos[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-  registrarPeer(todos);
-  esp_now_send(todos, (uint8_t*)&p, sizeof(p));
-  tEnvio = millis();
 }
 
 // ============================================================
@@ -79,13 +59,13 @@ static void enviar(uint8_t tipo) {
 // encendido. Dos remedios:
 //  1. Repetir a los tableros la confirmación que el enchufe YA ha mandado (nunca una inventada).
 //  2. Si aun así un tablero dice «apagado» justo después de que el enchufe haya confirmado
-//     «encendido» y sin orden de apagar, manda el enchufe: se corrige al tablero.
+//     «encendido» y sin orden de apagar, manda el enchufe: se corrige al tablero (poner()).
 // ============================================================
 static struct Luz {
   unsigned long tOrden, tConf;
   bool    activa, on, conf, defender;
   uint8_t repetidas;
-} luz[17];                                       // botones 1-16: los que esperan confirmación
+} luz[17];                                       // enchufes 1-16: los que hacen esperar al tablero
 
 void luzOrden(int id, bool on) {
   if (id < 1 || id > 16) return;
@@ -129,118 +109,209 @@ static void repetirConfirmaciones() {
   }
 }
 
-// Botones que el tablero da por apagados y el enchufe acaba de confirmar encendidos
-static uint32_t apagadosPorError(uint32_t mascara) {
-  uint32_t m = 0;
-  portENTER_CRITICAL(&mux);
-  for (int id = 1; id <= 16; id++) {
-    Luz& l = luz[id];
-    int n = bitDeId(id);
-    if (!l.defender || !n || (mascara >> (n - 1)) & 1) continue;
-    if (millis() - l.tConf < 10000) m |= 1UL << (n - 1);
-    else l.defender = false;
+class LucesWatchdog : public EstadoCompartido<MAX_LUCES> {
+ public:
+  uint8_t corregir = 0;                          // enchufe que un tablero ha apagado por error
+
+  uint8_t estado(int i) { return i >= numLuces ? (uint8_t)EST_NOSE : idLuz[i] ? (uint8_t)estadoID[idLuz[i]] : estadoRF[i]; }
+  bool seSabe(int i) override { return estado(i) != EST_NOSE; }
+  bool leer(int i) override { uint8_t e = estado(i); return e == EST_NOSE ? l[i].on : encendido(e); }   // si no se sabe, no ha cambiado
+
+  void poner(int i, bool on, bool conf) override {
+    uint8_t e = on ? (conf ? EST_ON_CONF : EST_ON) : (conf ? EST_OFF_CONF : EST_OFF);
+    if (i >= numLuces) return;
+    if (!idLuz[i]) { ponerRF(i, on); return; }
+    int id = idLuz[i];
+    if (!on && !conf && id <= 16 && estadoID[id] == EST_ON_CONF && luz[id].defender) {
+      if (millis() - luz[id].tConf < 10000) corregir = id;
+      luz[id].defender = false;
+    }
+    estadoID[id] = e;
   }
-  portEXIT_CRITICAL(&mux);
-  return m;
+
+  void ponerRF(int i, bool on) {
+    estadoRF[i] = on ? EST_ON : EST_OFF;
+    for (int k = 0; k < numBotones; k++) if (luzDeBoton[k] == i) botones[k].estado = estadoRF[i];
+  }
+
+  void enviar(const uint8_t* d, int n) override {
+    const uint8_t todos[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    registrarPeer(todos);
+    esp_now_send(todos, d, n);
+    if (WiFi.status() == WL_CONNECTED) hwLucesEnviar(d, n);
+  }
+
+  uint32_t horaAhora() override { time_t t = time(nullptr); return t > 1700000000 ? (uint32_t)t : 0; }
+  uint32_t azar(uint32_t max) override { return esp_random() % max; }
+
+  // ¿Hay algo que contarle al tablero que acaba de aparecer?
+  bool pendiente() { for (int i = 0; i < numLuces; i++) if (l[i].mandar) return true; return false; }
+};
+static LucesWatchdog luces;
+
+// Qué luces hay: una por cada enchufe distinto de los botones y los aparatos
+static void repasarLuces() {
+  static uint8_t ids[MAX_LUCES], rf[MAX_LUCES];
+  static int16_t de[MAX_BOTONES];
+  int n = 0;
+  LuzCompartida* nuevas = (LuzCompartida*)calloc(MAX_LUCES, sizeof(LuzCompartida));   // solo un momento
+  if (!nuevas) return;
+  repasarYa = false;
+  auto apunta = [&](uint32_t a, uint32_t b, uint8_t id) {
+    if (a == b) b = 0;
+    if (!a) return -1;
+    for (int i = 0; i < n; i++) if (nuevas[i].clave[0] == a && nuevas[i].clave[1] == b) return i;
+    if (n >= MAX_LUCES) return -1;
+    nuevas[n].clave[0] = a; nuevas[n].clave[1] = b;
+    ids[n] = id; rf[n] = EST_NOSE;
+    return n++;
+  };
+  for (int k = 0; k < numBotones; k++) {
+    const BotonWeb& b = botones[k];
+    uint8_t id = idEsp(b);
+    de[k] = -1;
+    if (id) apunta(claveEspNow(id), b.tipo == BOTON_AMBOS ? claveRF(b.rfoff ? b.rfoff : b.rfon) : 0, id);
+    else if (esRF(b.tipo)) {
+      uint32_t x = claveRF(b.rfon), y = claveRF(b.rfoff);
+      de[k] = x ? apunta(x, y, 0) : apunta(y, 0, 0);
+      if (de[k] >= 0 && b.estado != EST_NOSE) rf[de[k]] = sinConfirmar(b.estado);
+    }
+  }
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (dispositivos[i].usarESPNOW && dispositivos[i].nombre.length() + dispositivos[i].ip.length()) apunta(claveEspNow(dispositivos[i].numBoton), 0, dispositivos[i].numBoton);
+
+  bool igual = n == numLuces && memcmp(ids, idLuz, n) == 0 && memcmp(de, luzDeBoton, sizeof(de[0]) * numBotones) == 0;
+  for (int i = 0; i < n && igual; i++) igual = nuevas[i].clave[0] == luces.l[i].clave[0] && nuevas[i].clave[1] == luces.l[i].clave[1];
+  if (igual) { free(nuevas); return; }
+  for (int i = 0; i < n; i++) {                  // se conserva lo que se sabía de cada enchufe
+    bool visto = false;
+    for (int k = 0; k < numLuces && !visto; k++) if (luces.l[k].clave[0] == nuevas[i].clave[0] && luces.l[k].clave[1] == nuevas[i].clave[1]) { nuevas[i] = luces.l[k]; visto = true; }
+    if (!visto) nuevas[i].on = encendido(ids[i] ? (uint8_t)estadoID[ids[i]] : rf[i]);
+  }
+  memcpy(luces.l, nuevas, sizeof(luces.l));
+  free(nuevas);
+  memcpy(idLuz, ids, sizeof(ids));
+  memcpy(estadoRF, rf, sizeof(rf));
+  memcpy(luzDeBoton, de, sizeof(de));
+  numLuces = n;
+  for (int i = 0; i < n; i++) sabida[i] = (ids[i] ? (uint8_t)estadoID[ids[i]] : rf[i]) != EST_NOSE;
+  for (int k = 0; k < numBotones; k++) if (de[k] >= 0 && rf[de[k]] != EST_NOSE) botones[k].estado = rf[de[k]];
+}
+
+// Los botones de RF guardan su estado cada uno: si uno ha cambiado, el de su enchufe y los que mandan lo mismo
+static void recogerRF() {
+  for (int k = 0; k < numBotones; k++) {
+    int i = luzDeBoton[k];
+    if (i < 0) continue;
+    uint8_t e = sinConfirmar(botones[k].estado);
+    if (e == estadoRF[i]) continue;
+    if (e != EST_NOSE) { luces.ponerRF(i, e == EST_ON); continue; }
+    estadoRF[i] = EST_NOSE;                      // no se sabe si la última orden ha salido
+    for (int q = 0; q < numBotones; q++) if (luzDeBoton[q] == i) botones[q].estado = EST_NOSE;
+  }
+}
+
+static uint32_t resumen(size_t largo) {           // FNV-1a
+  uint32_t h = 2166136261UL;
+  for (size_t i = 0; i < largo; i++) h = (h ^ ((const uint8_t*)&mem)[i]) * 16777619UL;
+  return h;
 }
 
 static void guardar() {
+  memset(&mem, 0, sizeof(mem));
   for (int i = 0; i < 256; i++) mem.id[i] = sinConfirmar(estadoID[i]);
-  for (int i = 0; i < MAX_BOTONES; i++) mem.boton[i] = i < numBotones ? botones[i].estado : 0;
-  static Memoria copia;                          // no en la pila; solo la usa loop()
-  portENTER_CRITICAL(&mux);
-  copia = mem;
-  portEXIT_CRITICAL(&mux);
-  if (memcmp(&copia, &guardada, sizeof(copia)) == 0) return;
+  for (int i = 0; i < numBotones; i++) mem.boton[i] = botones[i].estado;
+  for (int i = 0; i < numLuces && mem.n < MAX_LUCES_NVS; i++) {
+    const LuzCompartida& x = luces.l[i];
+    if (!x.hora && !x.contador) continue;
+    auto& g = mem.luz[mem.n++];
+    memcpy(g.clave, x.clave, sizeof(g.clave));
+    g.hora = x.hora; g.contador = x.contador; g.on = x.on;
+  }
+  size_t largo = offsetof(Recuerdo, luz) + mem.n * sizeof(mem.luz[0]);
+  uint32_t r = resumen(largo);
+  if (r == guardada) return;
   Preferences p;
   if (!p.begin("wdestado", false)) return;
-  if (p.putBytes("sincro", &copia, sizeof(copia)) == sizeof(copia)) guardada = copia;
+  if (p.isKey("sincro")) p.remove("sincro");     // el de las versiones 2.5 a 3.2, que iba por número de botón
+  if (p.putBytes("luces", &mem, largo) == largo) guardada = r;
   p.end();
 }
 
 // Después de cargarBotonesNVS()
 void cargarSincro() {
+  memset(&mem, 0, sizeof(mem));
   Preferences p;
   if (!p.begin("wdestado", true)) return;
-  if (p.isKey("sincro") && p.getBytesLength("sincro") == sizeof(mem)) p.getBytes("sincro", &mem, sizeof(mem));
+  size_t largo = p.isKey("luces") ? p.getBytesLength("luces") : 0;
+  if (largo >= offsetof(Recuerdo, luz) && largo <= sizeof(mem)) p.getBytes("luces", &mem, largo);
   p.end();
-  guardada = mem;
+  if (offsetof(Recuerdo, luz) + mem.n * sizeof(mem.luz[0]) != largo) memset(&mem, 0, sizeof(mem));
+  guardada = resumen(largo);
   for (int i = 0; i < 256; i++) estadoID[i] = mem.id[i] <= EST_ON ? mem.id[i] : (uint8_t)EST_NOSE;
   for (int i = 0; i < numBotones; i++) botones[i].estado = mem.boton[i] <= EST_ON ? mem.boton[i] : (uint8_t)EST_NOSE;
+  numLuces = 0;
+  repasarLuces();
+  for (int i = 0; i < numLuces; i++) for (int k = 0; k < mem.n; k++) {
+    LuzCompartida& x = luces.l[i];
+    if (memcmp(x.clave, mem.luz[k].clave, sizeof(x.clave)) || (x.on != (mem.luz[k].on != 0) && luces.seSabe(i))) continue;
+    x.on = mem.luz[k].on; x.hora = mem.luz[k].hora; x.contador = mem.luz[k].contador;
+    luces.contador = max(luces.contador, x.contador);
+  }
+  luces.iniciar(millis());
 }
 
 // Lo que se sabe de un botón, sea del tipo que sea
 uint8_t estadoBoton(const BotonWeb& b) {
-  if (b.tipo == BOTON_ESPNOW || b.tipo == BOTON_AMBOS) return estadoID[b.id];
-  if ((b.tipo == BOTON_TABLERO || b.tipo == BOTON_RF) && b.id >= 1 && b.id <= 18 && mem.base && luzCompartida(b.id)) return (mem.mascara >> (b.id - 1)) & 1 ? EST_ON : EST_OFF;
+  if (idEsp(b) && (b.tipo != BOTON_TABLERO || b.tab)) return estadoID[idEsp(b)];
+  // «El botón N del tablero», hecho a mano: si se ha leído un tablero, se sabe qué enchufe es
+  if (b.tipo == BOTON_TABLERO && !b.tab) for (int t = 0; t < numTableros; t++) for (int k = 0; k < numBotones; k++)
+    if (botones[k].tab == b.id && tableroDe(botones[k].nt) == t && (idEsp(botones[k]) || esRF(botones[k].tipo))) return estadoBoton(botones[k]);
   return b.estado;
+}
+
+static void escuchar(const uint8_t* d, int n) {
+  if (!esMensajeLuces(d, n)) return;
+  bool volvia = !oido || millis() - tOido > 150000UL, nada = !luces.pendiente();
+  oido = true;
+  tOido = millis();
+  luces.recibir(d, n, millis());
+  if (volvia && nada && luces.pendiente()) anadirLog("TABLERO", "🔄 Se ha encendido un tablero: le paso lo que ha cambiado mientras tanto");
 }
 
 // En cada vuelta de loop()
 void atenderSincro() {
-  unsigned long ahora = millis();
-  PaqueteSincro r;
-  portENTER_CRITICAL(&mux);
-  bool hay = enCola > 0;
-  if (hay) {
-    r = cola[0];
-    enCola = enCola - 1;
-    memmove(&cola[0], &cola[1], sizeof(cola[0]) * enCola);
+  static unsigned long tRepaso = 0;
+  if (repasarYa || millis() - tRepaso > 3000) { tRepaso = millis(); repasarLuces(); }
+  recogerRF();
+  for (int i = 0; i < numLuces; i++) {           // no se sabía y ahora sí: también es un cambio, aunque sea «apagado»
+    bool s = luces.seSabe(i);
+    if (s && !sabida[i] && !luces.l[i].hora && !luces.l[i].contador) luces.l[i].on = !luces.leer(i);
+    sabida[i] = s;
   }
-  uint32_t cambiados = mem.cambiados, valor = mem.valor;
-  bool reposo = ahora - tCambio > 500;           // medio segundo: el tablero que ha oído la orden lo cuenta antes
-  if (reposo && mem.base) mem.cambiados = 0;
-  portEXIT_CRITICAL(&mux);
+  luces.paso(millis());
 
-  if (reposo && mem.base && cambiados) {
-    uint32_t nueva = (mem.mascara & ~cambiados) | (valor & cambiados);
-    if (nueva != mem.mascara) {
-      time_t t = time(nullptr);
-      mem.mascara = nueva;
-      if (t > 1700000000) mem.hora = max((uint32_t)t, mem.hora);
-      mem.contador++;
-      enviar(0xB1);
-    }
-    cambiados = 0;
+  uint8_t d[LUZ_MAX_MENSAJE + 2];
+  while (true) {                                 // lo que ha llegado por ESP-NOW
+    int n = 0;
+    portENTER_CRITICAL(&mux);
+    if (enCola > 0) { n = cola[0].n; memcpy(d, cola[0].d, n); enCola = enCola - 1; memmove(&cola[0], &cola[1], sizeof(cola[0]) * enCola); }
+    portEXIT_CRITICAL(&mux);
+    if (!n) break;
+    escuchar(d, n);
   }
+  for (int k = 0; k < 8 && WiFi.status() == WL_CONNECTED; k++) {   // y por el WiFi
+    int n = hwLucesLeer(d, sizeof(d));
+    if (n <= 0) break;
+    escuchar(d, n);
+  }
+  if (luces.corregir) { estadoID[luces.corregir] = EST_ON_CONF; luces.corregir = 0; }
 
-  if (hay) {
-    bool volvia = !oido || ahora - tOido > 150000UL;
-    oido = true;
-    tOido = ahora;
-    bool suyo = masNuevo(r.hora, r.contador, mem.hora, mem.contador), mio = masNuevo(mem.hora, mem.contador, r.hora, r.contador);
-    if (!mem.base || suyo || (!mio && r.mascara > mem.mascara)) {
-      mem.mascara  = r.mascara;
-      mem.hora     = r.hora;
-      mem.contador = max(mem.contador, r.contador);
-      mem.base     = 1;
-      uint32_t error = apagadosPorError(r.mascara) & ~cambiados;
-      if (error) {                               // se corrige con un cambio más nuevo que el suyo
-        time_t t = time(nullptr);
-        r.mascara |= error;
-        mem.mascara = r.mascara;
-        if (t > 1700000000) mem.hora = max((uint32_t)t, mem.hora);
-        mem.contador++;
-        enviar(0xB1);
-      }
-      for (int i = 0; i < 18; i++) {
-        bool on = (r.mascara >> i) & 1;
-        if ((cambiados >> i) & 1) continue;      // aquí se sabe algo más nuevo: se lo pasamos ahora
-        int id = idDeBit(i + 1);                 // si los tableros no coinciden en ese botón, no dice nada
-        if (id && (estadoID[id] == EST_NOSE || encendido(estadoID[id]) != on)) estadoID[id] = on ? EST_ON : EST_OFF;
-      }
-    } else if ((mio || r.mascara != mem.mascara) && ahora - tEnvio > 1000) {
-      if (volvia && r.mascara != mem.mascara) anadirLog("TABLERO", "🔄 Se ha encendido un tablero: le paso lo que ha cambiado mientras tanto");
-      enviar(0xB1);
-    }
+  // Los enchufes que han confirmado: contárselo a los tableros que no lo hayan oído
+  for (int i = 0; i < numLuces; i++) {
+    uint8_t e = idLuz[i] ? (uint8_t)estadoID[idLuz[i]] : (uint8_t)EST_NOSE;
+    if ((e == EST_ON_CONF || e == EST_OFF_CONF) && !luces.l[i].conf) luces.confirmado(i);
   }
 
   repetirConfirmaciones();
-
-  // Al arrancar, preguntar a los tableros; después, recordar el estado cada minuto
-  static const unsigned long cuando[3] = {5000, 15000, 40000};
-  if (peticiones < 3 && !oido && ahora > cuando[peticiones]) { peticiones++; enviar(0xB2); }
-  if (mem.base && ahora - tEnvio > 60000UL) enviar(0xB1);
-
-  if (ahora - tGuardado > 3000) { tGuardado = ahora; guardar(); }
+  if (millis() - tGuardado > 3000) { tGuardado = millis(); guardar(); }
 }

@@ -18,8 +18,6 @@ TableroLeido leidos[MAX_LEIDOS];
 // Lo mismo que hay en botones[], sin textos: lo miran también la vigilancia y la radio
 static uint8_t  espDe[MAX_LEIDOS][N_TAB + 1];    // nº ESP-NOW de los que solo mandan ESP-NOW
 static uint32_t rfDe[MAX_LEIDOS][N_TAB + 1][2];
-static uint8_t  bitDe[256], idDe[19];
-static bool     compartida[19];
 
 String leidosTexto() {                           // "ip,fecha;ip,fecha;;"
   String t;
@@ -57,36 +55,16 @@ void refrescarRutas() {
   static uint32_t rf[MAX_LEIDOS][N_TAB + 1][2];
   memset(esp, 0, sizeof(esp));
   memset(rf, 0, sizeof(rf));
-  const BotonWeb* uno[19] = {};
-  bool igual[19], hay = false;
-  uint8_t nBit[256] = {}, nId[19] = {};
-  for (int n = 0; n < 19; n++) igual[n] = true;
   for (int k = 0; k < numBotones; k++) {
     const BotonWeb& b = botones[k];
     if (b.tab == 0) continue;
-    hay = true;
     if (b.tipo == BOTON_ESPNOW) esp[b.nt][b.tab] = b.id;
     if (b.tipo == BOTON_RF || b.tipo == BOTON_AMBOS) { rf[b.nt][b.tab][0] = b.rfon; rf[b.nt][b.tab][1] = b.rfoff; }
-    if (b.tab > 18) continue;
-    const BotonWeb*& u = uno[b.tab];
-    if (!u) u = &b;
-    else if (u->tipo != b.tipo || u->id != b.id || u->rfon != b.rfon || u->rfoff != b.rfoff) igual[b.tab] = false;
   }
-  // Los tableros se pasan entre ellos las luces de los botones 1 a 18, sin decir de qué enchufe son
-  for (int n = 1; n <= 18; n++) {
-    if (hay && !uno[n]) igual[n] = false;
-    int id = !hay ? n : igual[n] ? idEsp(*uno[n]) : 0;
-    nId[n] = id;
-    if (id && !nBit[id]) nBit[id] = n;
-  }
+  repasarYa = true;                              // y las luces (WatchdogSincro.cpp)
   memcpy(espDe, esp, sizeof(espDe)); memcpy(rfDe, rf, sizeof(rfDe));
-  memcpy(bitDe, nBit, sizeof(bitDe)); memcpy(idDe, nId, sizeof(idDe));
-  memcpy(compartida, igual, sizeof(compartida));
 }
 
-int  bitDeId(int id)      { return id < 1 || id > 255 ? 0 : bitDe[id]; }
-int  idDeBit(int n)       { return n < 1 || n > 18 ? 0 : idDe[n]; }
-bool luzCompartida(int n) { return n >= 1 && n <= 18 && compartida[n]; }
 int  rutaEsp(int s, int id) {
   for (int n = 1; n <= N_TAB; n++) if (espDe[s][n] == id) return n;
   return 0;

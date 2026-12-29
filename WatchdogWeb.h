@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v3.2"
+#define VERSION_WD      "v3.3"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -399,9 +399,6 @@ int    mirarTablero(int s);                              // 0 no contesta, 1 igu
 int    tableroDe(int s);                                 // posición en tableros[] (-1 = ya no está)
 int    rutaEsp(int s, int id);                           // botón del tablero s que manda ese ESP-NOW (0 = ninguno)
 bool   rutaRF(int s, uint32_t codigo);                   // ¿tiene el tablero s un botón con ese código?
-int    bitDeId(int id);                                  // 1-18: qué luz compartida es ese enchufe (0 = ninguna)
-int    idDeBit(int n);
-bool   luzCompartida(int n);                             // el botón n es lo mismo en todos los tableros leídos
 void   refrescarRutas();                                 // después de cambiar botones[]
 int    pedirAlTablero(int s, const String& ruta, String& quien);
 bool   espPorTablero(int id, bool on, int suyo, bool todos, bool* confirma, String& quien);
@@ -413,12 +410,12 @@ String guardarBotonesWeb(const String& texto);
 void   aparatoCambiado(int i, const Dispositivo& antes);
 String pulsarAparato(int i, bool corriente, bool* confirma, String& aviso);   // los que no tienen IP
 // 🔄 Estado compartido con los tableros (WatchdogSincro.cpp)
-void    sincroCambio(int id, bool on);
 bool    sincroRecibir(const uint8_t* d, int len);
 void    luzOrden(int id, bool on);
 void    luzConfirmada(int id, bool on);
 long    sincroOido();
 void    cargarSincro();
+extern bool repasarYa;                                  // los botones han cambiado: volver a mirar qué luces hay
 void    atenderSincro();
 uint8_t estadoBoton(const BotonWeb& b);
 bool    registrarPeer(const uint8_t* mac);
