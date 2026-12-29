@@ -160,9 +160,13 @@ int enlazarTodo() {
     int n = botonDeAparato(dispositivos[i]);
     if (n >= 0 && dispositivos[aparatoDeBoton(botones[n])].ip.length()) ponerAparato(i, vacio());
   }
+  int libres = 0;
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) libres += !hayAparato(dispositivos[i]);
   for (int n = 0; n < numBotones; n++) {
     const BotonWeb& b = botones[n];
     if (deFabrica(b) || !conEnchufe(b) || aparatoDeBoton(b) >= 0) continue;
+    if (b.tab && libres <= 10) continue;         // sitio para los que pongas tú; desde 🎛️ Botones funciona igual
+    libres--;
     int i = 0;
     while (i < MAX_DISPOSITIVOS && hayAparato(dispositivos[i])) i++;
     if (i == MAX_DISPOSITIVOS) { anadirLog(b.nombre, "⚠️ No cabe en 📡 Aparatos: ya hay " + String(MAX_DISPOSITIVOS)); break; }
@@ -226,7 +230,7 @@ void enlazarAlArrancar() {
 // Guardar la página 🎛️ Botones. Cada línea acaba en «|número que tenía» (-1 = nuevo).
 String guardarBotonesWeb(const String& texto) {
   static BotonWeb antes[MAX_BOTONES];
-  static int8_t suBoton[MAX_DISPOSITIVOS];
+  static int16_t suBoton[MAX_DISPOSITIVOS];
   int nAntes = numBotones, ahora[MAX_BOTONES];
   for (int i = 0; i < nAntes; i++) { antes[i] = botones[i]; ahora[i] = -1; }
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) suBoton[i] = botonDeAparato(dispositivos[i]);
@@ -268,6 +272,13 @@ String guardarBotonesWeb(const String& texto) {
     }
     bool cambia = !mismoEnchufe(d, botones[n]) || (d.usarRF && !d.usarESPNOW && (botones[n].rfon != viejo.rfon || botones[n].rfoff != viejo.rfoff));
     if (d.ip.length() == 0 && !conEnchufe(botones[n])) { ponerAparato(i, vacio()); continue; }
+    // Otro tablero sigue teniendo ese enchufe: el aparato se queda con él
+    if (cambia && botones[n].tab && d.ip.length() == 0 && botonDeAparato(d) >= 0) { n = botonDeAparato(d); cambia = false; }
+    if (d.ip.length() == 0 && !cambia) n = botonDeAparato(d);   // con varios tableros, el nombre del primero
+    if (cambia && botones[n].tab && d.ip.length() == 0) {        // ese enchufe ya lo tiene otro aparato
+      int otro = aparatoDeBoton(botones[n]);
+      if (otro >= 0 && otro != i) { ponerAparato(i, vacio()); continue; }
+    }
     if (cambia) ponerEnchufe(d, botones[n]);
     bool nombre = d.ip.length() == 0 && nombreBoton(d) != botones[n].nombre;
     if (nombre) d.nombre = botones[n].nombre;
@@ -287,7 +298,9 @@ void aparatoCambiado(int i, const Dispositivo& antes) {
   bool suyo = n >= 0 && (antes.ip.length() == 0 || botones[n].nombre == nombreBoton(antes));
   bool cambio = false;
   if (suyo && !mismoEnchufe(d, botones[n]) && !usadoPorOtro(botones[n], i)) {
-    if (!conEnchufe(d) || botonDeAparato(d) >= 0) quitarBoton(n);    // quitado, o ya hay uno con el nuevo
+    if (!conEnchufe(d)) { for (; n >= 0; n = botonDeAparato(antes)) quitarBoton(n); }   // quitado, de todos los tableros
+    else if (botones[n].tab) {}                                      // el del tablero no se toca: manda el tablero
+    else if (botonDeAparato(d) >= 0) quitarBoton(n);                 // ya hay uno con el nuevo
     else ponerEnchufe(botones[n], d);                                // otro número o código
     cambio = true;
   }
@@ -295,7 +308,7 @@ void aparatoCambiado(int i, const Dispositivo& antes) {
   if (n >= 0) {
     if (botones[n].nombre != nombreBoton(d) && !usadoPorOtro(botones[n], i) && (d.ip.length() == 0 || (suyo && botones[n].nombre == nombreBoton(antes)))) { botones[n].nombre = nombreBoton(d); cambio = true; }
     bool otroCodigo = !d.usarESPNOW && (antes.codigoRF != d.codigoRF || antes.codigoRFon != d.codigoRFon) && botones[n].rfoff != (d.codigoRFon ? d.codigoRF : 0);
-    if (otroCodigo || (!d.usarESPNOW && d.codigoRFon && botones[n].rfon != d.codigoRFon)) { ponerEnchufe(botones[n], d); cambio = true; }
+    if (!botones[n].tab && (otroCodigo || (!d.usarESPNOW && d.codigoRFon && botones[n].rfon != d.codigoRFon))) { ponerEnchufe(botones[n], d); cambio = true; }
   }
   if (cambio) guardarBotonesNVS();
 }

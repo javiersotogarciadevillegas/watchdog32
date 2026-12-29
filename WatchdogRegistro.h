@@ -14,9 +14,13 @@ uint32_t registroHuecos();
 bool     registroLeer(uint32_t n, RegistroFlash& r);
 void     registroBorrar();
 
-#define SECTORES_REGISTRO 48      // detrás va la foto del panel (WatchdogFoto.cpp)
+// La zona de ficheros tiene 32 sectores de 4 KB: registro, foto del panel y botones copiados
+#define SECTORES_REGISTRO 15
 #define FOTO_MAX          40960
 uint32_t fotoInfo(uint32_t* huella);
 bool     fotoLeer(uint32_t desde, uint8_t* b, uint32_t n);
 bool     fotoGuardar(const uint8_t* d, uint32_t n);
+#define LISTA_MAX         12272     // los botones copiados de los tableros, dos copias
+bool     listaGuardar(const char* d, uint32_t n);
+uint32_t listaLeer(char* d);         // d con sitio para LISTA_MAX + 1; devuelve cuántas letras
 #endif

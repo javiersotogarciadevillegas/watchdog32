@@ -1,3 +1,8 @@
+// Con el reparto de memoria de fábrica el programa ya no cabe (v3.2)
+#if defined(ARDUINO_ARCH_ESP32) && !defined(ARDUINO_PARTITION_min_spiffs)
+#error "CAMBIA EL REPARTO DE MEMORIA: menu Herramientas > Partition Scheme > Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)"
+#endif
+
 #include "WatchdogWeb.h"
 #include <esp_task_wdt.h>
 #include "WatchdogWeb.h"
@@ -206,6 +211,29 @@ bool enviarESPNOWseguro(int controlValue, bool* confirma) {
   return enviado;
 }
 
+// El enchufe no ha contestado: puede que el Watchdog no llegue. Se le pide a los tableros que
+// tienen ese enchufe en alguno de sus botones, empezando por «suyo». todos = seguir hasta que conteste.
+// No hace daño repetir: la orden dice ENCENDER o APAGAR, no «cambia».
+bool espPorTablero(int id, bool on, int suyo, bool todos, bool* confirma, String& quien) {
+  bool hecho = false;
+  xSemaphoreTake(ordenMutex, portMAX_DELAY);
+  for (int v = 0; v < MAX_LEIDOS && !*confirma && (!hecho || todos); v++) {
+    int s = (suyo + v) % MAX_LEIDOS, b = rutaEsp(s, id);
+    if (!b) continue;
+    String nombre;
+    ackLlego = false; ackEstado = on; ackId = id;
+    if (pedirAlTablero(s, "/botonPon?b=" + String(b) + "&on=" + (on ? "1" : "0"), nombre) != ENVIO_SI) continue;   // si hay duda, repetirlo no hace daño
+    for (int t = 0; t < 120 && !ackLlego; t++) delay(10);
+    *confirma = ackLlego;
+    hecho = true;
+    quien = nombre;
+  }
+  ackId = 0;
+  xSemaphoreGive(ordenMutex);
+  if (hecho && !*confirma) estadoID[id] = on ? EST_ON : EST_OFF;
+  return hecho;
+}
+
 bool rfFalta[MAX_DISPOSITIVOS];
 
 // Un enchufe ha confirmado una orden que no era nuestra: si alguien ha apagado a
@@ -234,6 +262,8 @@ bool ordenEnchufe(int idx, const Dispositivo& d, bool alimentar, bool conRF) {
     bool on = alimentar ? d.estadoESP : !d.estadoESP;
     int cv = (d.numBoton * 2) - (on ? 1 : 0);
     enviarESPNOWseguro(cv, &conf);
+    String porQuien;
+    if (!conf && espPorTablero(d.numBoton, on, 0, true, &conf, porQuien)) anadirLog(d.nombre, "📡 El enchufe no contesta al Watchdog: la orden la ha mandado también " + porQuien + (conf ? " y ha confirmado" : ""));
     confirmado[idx] = conf ? 1 : 2;
     Serial.printf("📡 %s: B%d→%s (%d) %s\n", d.nombre.c_str(), d.numBoton, on ? "ON" : "OFF", cv,
                   conf ? "CONFIRMADO por el enchufe" : "sin confirmación");
@@ -454,7 +484,6 @@ void setup() {
   cargarBotonesNVS();
   cargarPerifNVS();
   enlazarAlArrancar();
-  cargarRefTablero();
   cargarSincro();
 
   // 7. Conectar WiFi — multi-red

@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v3.1"
+#define VERSION_WD      "v3.2"
 #define FECHA_WD        "28/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -21,7 +21,9 @@
 // ============================================================
 #define LED_PIN         2       // GPIO2 — LED interno ESP32
 #define MAX_GRUPOS      12      // Títulos para separar los aparatos en grupos
-#define MAX_BOTONES     50      // Botones de la página 🎛️ Botones
+#define MAX_LEIDOS      4       // tableros de los que se copian los botones
+#define MAX_A_MANO      50      // botones hechos a mano
+#define MAX_BOTONES     (MAX_LEIDOS * 36 + MAX_A_MANO)      // Botones de la página 🎛️ Botones
 #define MAX_DISPOSITIVOS 64     // Máximo de dispositivos vigilados
 #define MAX_LOG         60      // Entradas del registro en pantalla (en la flash se guardan muchas más)
 
@@ -365,6 +367,7 @@ struct BotonWeb {
   uint32_t rfon, rfoff;       // códigos RF o IR (con uno solo, la orden «cambia»)
   uint8_t  estado;            // lo último que se mandó (los ESP-NOW van en estadoID)
   uint8_t  tab;               // copiado del botón 1-36 de un tablero (0 = hecho a mano)
+  uint8_t  nt;                // de qué tablero: posición en leidos[]
 };
 extern BotonWeb botones[MAX_BOTONES];
 extern int      numBotones;
@@ -372,7 +375,7 @@ extern volatile uint8_t estadoID[256];
 extern bool          apagadoAdrede[MAX_DISPOSITIVOS];
 extern unsigned long adredeDesde[MAX_DISPOSITIVOS];
 void   ponerAdrede(int i, bool apagado);
-String botonesTexto();
+String botonesTexto(int cuales = 0);
 String ponerBotones(const String& texto);
 bool   guardarBotonesNVS();
 void   cargarBotonesNVS();
@@ -386,10 +389,24 @@ uint8_t idEsp(const BotonWeb& b);                        // nº ESP-NOW que muev
 bool   deFabrica(const BotonWeb& b);                     // «Botón 7», sin estrenar
 String nombreValido(String n);
 // 📥 Copiar los botones de un tablero (WatchdogTablero.cpp)
-extern String   refTabIP, refTabNombre;
-extern uint32_t refTabFecha;
-void   cargarRefTablero();
+struct TableroLeido { String ip; uint32_t fecha; };      // ip vacía = hueco libre
+extern TableroLeido leidos[MAX_LEIDOS];
+String leidosTexto();
+void   ponerLeidos(const String& texto);
 String leerTablero(int t, bool hacer, String& resumen);
+String olvidarTablero(int s);
+int    mirarTablero(int s);                              // 0 no contesta, 1 igual que la copia, 2 ha cambiado
+int    tableroDe(int s);                                 // posición en tableros[] (-1 = ya no está)
+int    rutaEsp(int s, int id);                           // botón del tablero s que manda ese ESP-NOW (0 = ninguno)
+bool   rutaRF(int s, uint32_t codigo);                   // ¿tiene el tablero s un botón con ese código?
+int    bitDeId(int id);                                  // 1-18: qué luz compartida es ese enchufe (0 = ninguna)
+int    idDeBit(int n);
+bool   luzCompartida(int n);                             // el botón n es lo mismo en todos los tableros leídos
+void   refrescarRutas();                                 // después de cambiar botones[]
+int    pedirAlTablero(int s, const String& ruta, String& quien);
+bool   espPorTablero(int id, bool on, int suyo, bool todos, bool* confirma, String& quien);
+String lineaBoton(const BotonWeb& b);
+bool   mismoMando(const BotonWeb& a, const BotonWeb& b);
 String ordenAlDia(const String& lista);
 void   enlazarAlArrancar();
 String guardarBotonesWeb(const String& texto);

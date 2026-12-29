@@ -10,7 +10,7 @@ Vigilante de red autónomo. Su misión es comprobar que tus dispositivos (cámar
 - **Nunca deja un aparato apagado:** si se va la luz a mitad de un reinicio, al volver le devuelve la corriente.
 - **⬆️ Actualizar desde el navegador** (`/update`). Rechaza el programa de una cámara.
 - **Panel nuevo** con botones 🔄 Reiniciar y ⏸️ Pausar, y cuadros de texto más anchos.
-- **✈️ Avisos por Telegram** (opcional) y registro que se conserva al reiniciar (unos 750 sucesos, se puede descargar).
+- **✈️ Avisos por Telegram** (opcional) y registro que se conserva al reiniciar (unos 240 sucesos, se puede descargar).
 - Se puede vigilar por página web, por ping o por puerto, y poner un código RF distinto para encender.
 
 La configuración de la versión anterior se conserva, y las copias `.json` antiguas se pueden importar.
@@ -19,7 +19,9 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
-**v3.1:** 📥 En 🎛️ Botones se copian los 36 botones de un tablero (`WatchdogTablero.cpp`; el tablero los da en `/botonesLista`, versión del 29/12/2026). Manda el tablero: nombre, nº y códigos. Enseña antes qué va a cambiar y conserva los aparatos con IP y los botones hechos a mano. Botón nuevo de ESP-NOW y RF a la vez. Pestaña 👁️ Qué se vigila, con todas las casillas juntas. Caben 64 aparatos. Dibujo de cómo se relacionan Panel, Aparatos, Botones y Tablero en la Ayuda. ⚠️ El programa ocupa casi todo su hueco de la memoria: quedan unos 8 KB.
+**v3.2:** los botones de cada tablero, en su pestaña (hasta 4 tableros y 50 botones hechos a mano). Al pulsar uno lo hace SU tablero, que es el que tiene cerca el enchufe; si está apagado, otro que tenga ese enchufe o el Watchdog. Si el enchufe de un aparato colgado no contesta al Watchdog, el reinicio se pide también al tablero que lo tenga. Las luces de los botones 1 a 18 no se mezclan si los tableros son distintos. ⚠️ **Nuevo reparto de memoria: Herramientas → Partition Scheme → «Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)», y la primera vez hay que grabar por USB** con «Erase All Flash Before Sketch Upload» en *Disabled*. El programa ocupa 1,32 MB de 1,97 MB (67 %). El registro pasa de 750 a unos 240 sucesos; las listas de los tableros van en la zona de ficheros (`WatchdogFoto.cpp`).
+
+**v3.1:** 📥 En 🎛️ Botones se copian los 36 botones de un tablero (`WatchdogTablero.cpp`; el tablero los da en `/botonesLista`, versión del 29/12/2026). Manda el tablero: nombre, nº y códigos. Enseña antes qué va a cambiar y conserva los aparatos con IP y los botones hechos a mano. Botón nuevo de ESP-NOW y RF a la vez. Pestaña 👁️ Qué se vigila, con todas las casillas juntas. Caben 64 aparatos. Dibujo de cómo se relacionan Panel, Aparatos, Botones y Tablero en la Ayuda. ⚠️ No llegó a instalarse: no cabía con las librerías ESP32 3.3.10.
 
 También: 📖 Ayuda ampliada y ordenada por apartados que se abren, con buscador. En el registro, los botones con un solo código dicen cómo quedan y qué tablero lo ha emitido. La ficha avisa si un aparato es el propio Watchdog.
 
@@ -80,7 +82,7 @@ Cuando consigue conectar al router, apaga su WiFi de rescate.
 
 **Desde el IDE por «puerto de red»:** quitado en la v2.4 para dejar sitio (40 KB). Se recupera con `CON_OTA_ARDUINO 1` en `WatchdogWeb.h`.
 
-⚠️ El programa ocupa el 96 % del sitio que da la partición normal: antes de añadir cosas grandes, mira lo que dice el IDE al compilar.
+⚠️ En el IDE, **Herramientas → Partition Scheme → «Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)»**. Con otra opción no compila. Al venir de la v3.0 o anterior, la primera vez se graba por USB: la actualización por WiFi no puede cambiar el reparto de la memoria.
 
 ## Hardware
 

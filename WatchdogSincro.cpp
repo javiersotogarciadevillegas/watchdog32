@@ -39,8 +39,9 @@ long sincroOido() { return oido ? (long)((millis() - tOido) / 1000) : -1; }
 
 // Una orden (nuestra o de otro) o una confirmación: apuntar el cambio
 void sincroCambio(int id, bool on) {
-  if (id < 1 || id > 18) return;
-  uint32_t bit = 1UL << (id - 1);
+  int n = bitDeId(id);
+  if (!n) return;
+  uint32_t bit = 1UL << (n - 1);
   portENTER_CRITICAL(&mux);
   mem.cambiados |= bit;
   if (on) mem.valor |= bit; else mem.valor &= ~bit;
@@ -134,8 +135,9 @@ static uint32_t apagadosPorError(uint32_t mascara) {
   portENTER_CRITICAL(&mux);
   for (int id = 1; id <= 16; id++) {
     Luz& l = luz[id];
-    if (!l.defender || (mascara >> (id - 1)) & 1) continue;
-    if (millis() - l.tConf < 10000) m |= 1UL << (id - 1);
+    int n = bitDeId(id);
+    if (!l.defender || !n || (mascara >> (n - 1)) & 1) continue;
+    if (millis() - l.tConf < 10000) m |= 1UL << (n - 1);
     else l.defender = false;
   }
   portEXIT_CRITICAL(&mux);
@@ -170,7 +172,7 @@ void cargarSincro() {
 // Lo que se sabe de un botón, sea del tipo que sea
 uint8_t estadoBoton(const BotonWeb& b) {
   if (b.tipo == BOTON_ESPNOW || b.tipo == BOTON_AMBOS) return estadoID[b.id];
-  if ((b.tipo == BOTON_TABLERO || b.tipo == BOTON_RF) && b.id >= 1 && b.id <= 18 && mem.base) return (mem.mascara >> (b.id - 1)) & 1 ? EST_ON : EST_OFF;
+  if ((b.tipo == BOTON_TABLERO || b.tipo == BOTON_RF) && b.id >= 1 && b.id <= 18 && mem.base && luzCompartida(b.id)) return (mem.mascara >> (b.id - 1)) & 1 ? EST_ON : EST_OFF;
   return b.estado;
 }
 
@@ -224,7 +226,8 @@ void atenderSincro() {
       for (int i = 0; i < 18; i++) {
         bool on = (r.mascara >> i) & 1;
         if ((cambiados >> i) & 1) continue;      // aquí se sabe algo más nuevo: se lo pasamos ahora
-        if (estadoID[i + 1] == EST_NOSE || encendido(estadoID[i + 1]) != on) estadoID[i + 1] = on ? EST_ON : EST_OFF;
+        int id = idDeBit(i + 1);                 // si los tableros no coinciden en ese botón, no dice nada
+        if (id && (estadoID[id] == EST_NOSE || encendido(estadoID[id]) != on)) estadoID[id] = on ? EST_ON : EST_OFF;
       }
     } else if ((mio || r.mascara != mem.mascara) && ahora - tEnvio > 1000) {
       if (volvia && r.mascara != mem.mascara) anadirLog("TABLERO", "🔄 Se ha encendido un tablero: le paso lo que ha cambiado mientras tanto");
