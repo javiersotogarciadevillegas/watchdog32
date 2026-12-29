@@ -22,7 +22,7 @@
 #define LED_PIN         2       // GPIO2 — LED interno ESP32
 #define MAX_GRUPOS      12      // Títulos para separar los aparatos en grupos
 #define MAX_BOTONES     50      // Botones de la página 🎛️ Botones
-#define MAX_DISPOSITIVOS 50     // Máximo de dispositivos vigilados
+#define MAX_DISPOSITIVOS 64     // Máximo de dispositivos vigilados
 #define MAX_LOG         60      // Entradas del registro en pantalla (en la flash se guardan muchas más)
 
 // ============================================================
@@ -211,7 +211,7 @@ extern unsigned long   pausaDesde[MAX_DISPOSITIVOS], pausaMs[MAX_DISPOSITIVOS]; 
 extern unsigned long   pausaTodoDesde, pausaTodoMs;                               // pausa de todos
 extern uint16_t        reiniciosTotales[MAX_DISPOSITIVOS];  // de siempre (se guarda en la flash)
 extern uint32_t        fechaReinicio[MAX_DISPOSITIVOS];     // fecha del último (0 = ninguno)
-#define MAX_ORDEN (MAX_DISPOSITIVOS + MAX_GRUPOS)            // en el orden, los títulos son los números 50, 51...
+#define MAX_ORDEN (MAX_DISPOSITIVOS + MAX_GRUPOS)            // en el orden, los títulos van detrás de los aparatos
 extern String          tituloGrupo[MAX_GRUPOS];             // vacío = no se usa
 extern uint8_t         ordenVista[MAX_ORDEN];        // en qué orden se enseñan (solo es la vista: cada aparato sigue en su hueco)
 extern bool            ordenPorIP;                          // casilla «Ordenar por IP» del panel
@@ -355,7 +355,7 @@ String titulosTexto();
 bool guardarOrdenNVS();
 
 // 🎛️ Botones (WatchdogBotones.cpp)
-enum { BOTON_ESPNOW = 0, BOTON_RF = 1, BOTON_IR = 2, BOTON_TABLERO = 3, BOTON_RF_PROPIO = 4 };
+enum { BOTON_ESPNOW = 0, BOTON_RF = 1, BOTON_IR = 2, BOTON_TABLERO = 3, BOTON_RF_PROPIO = 4, BOTON_AMBOS = 5 };
 // BOTON_RF: el código lo emite un tablero. BOTON_RF_PROPIO: lo emite el Watchdog con su emisor.
 inline bool esRF(uint8_t tipo) { return tipo == BOTON_RF || tipo == BOTON_RF_PROPIO; }
 enum { EST_NOSE = 0, EST_OFF = 1, EST_ON = 2, EST_OFF_CONF = 3, EST_ON_CONF = 4 };
@@ -364,6 +364,7 @@ struct BotonWeb {
   uint8_t  tipo, id;          // id = número del enchufe ESP-NOW, o botón del tablero (en RF, el que tiene ese código; 0 = no se sabe)
   uint32_t rfon, rfoff;       // códigos RF o IR (con uno solo, la orden «cambia»)
   uint8_t  estado;            // lo último que se mandó (los ESP-NOW van en estadoID)
+  uint8_t  tab;               // copiado del botón 1-36 de un tablero (0 = hecho a mano)
 };
 extern BotonWeb botones[MAX_BOTONES];
 extern int      numBotones;
@@ -380,7 +381,16 @@ String pulsarBoton(int n, bool encender, bool* confirma, String& aviso);
 bool   mismoEnchufe(const Dispositivo& d, const BotonWeb& b);
 int    botonDeAparato(const Dispositivo& d);             // -1 = ninguno
 int    aparatoDeBoton(const BotonWeb& b);                // -1 = ninguno
-int    enlazarTodo(bool conTitulo);
+int    enlazarTodo();
+uint8_t idEsp(const BotonWeb& b);                        // nº ESP-NOW que mueve ese botón (0 = ninguno)
+bool   deFabrica(const BotonWeb& b);                     // «Botón 7», sin estrenar
+String nombreValido(String n);
+// 📥 Copiar los botones de un tablero (WatchdogTablero.cpp)
+extern String   refTabIP, refTabNombre;
+extern uint32_t refTabFecha;
+void   cargarRefTablero();
+String leerTablero(int t, bool hacer, String& resumen);
+String ordenAlDia(const String& lista);
 void   enlazarAlArrancar();
 String guardarBotonesWeb(const String& texto);
 void   aparatoCambiado(int i, const Dispositivo& antes);

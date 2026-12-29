@@ -72,7 +72,7 @@ void handleApiDispositivos() {
   j += "],\"bots\":[";
   for (int n = 0; n < numBotones; n++) {
     const BotonWeb& b = botones[n];
-    j += String(n ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(b.id) + ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + "}";
+    j += String(n ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(idEsp(b)) + ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + "}";
     mandarTrozo(j);
   }
   j += "],\"aps\":[";
@@ -143,7 +143,7 @@ void handleGuardarDispositivos() {
     aparatoCambiado(i, antes);
     guardados++;
   }
-  if (server.hasArg("fin")) enlazarTodo(false);         // al llegar el último lote
+  if (server.hasArg("fin")) enlazarTodo();         // al llegar el último lote
   if (guardados) anadirLog("SISTEMA", "Aparatos cambiados desde la web: " + String(guardados));
   server.send(cabe ? 200 : 500, "application/json", cabe ? "{\"ok\":true}" : "{\"ok\":false}");
 }
@@ -200,6 +200,11 @@ void handleAccion() {
     String aviso, error = pulsarBoton(i, server.arg("v") == "1", &conf, aviso);
     if (error.length()) { server.send(409, "application/json", "{\"error\":\"" + jsonEscape(error) + "\"}"); return; }
     server.send(200, "application/json", "{\"ok\":true,\"conf\":" + String(conf ? "true" : "false") + ",\"aviso\":\"" + jsonEscape(aviso) + "\"}");
+    return;
+  } else if (a == "leertab") {                    // 📥 copiar los botones de un tablero
+    if (i < 0 || i >= numTableros || server.arg("ip") != tableros[i].ip) { server.send(409, "text/plain; charset=utf-8", "Los tableros han cambiado: recarga la página"); return; }
+    String resumen, error = leerTablero(i, server.arg("hacer") == "1", resumen);
+    server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error.length() ? error : resumen);
     return;
   } else if (a == "probartab") {                  // ¿contesta el tablero y vale la contraseña?
     if (!server.hasArg("i") || i < 0 || i >= numTableros) { server.send(400, "text/plain", "Tablero desconocido"); return; }
@@ -503,7 +508,7 @@ void handleEstado() {
     j += ",\"disp\":" + String(totalMiradas[i] ? (int)((uint64_t)totalOK[i] * 100 / totalMiradas[i]) : -1);
     j += ",\"uok\":\"" + (tiempoUltimoOK[i] ? "hace " + formatUptime(millis() - tiempoUltimoOK[i]) : String("—")) + "\"";
     String duda;
-    if (solo) { if (e == EST_ON || e == EST_OFF) duda = botones[n].tipo == BOTON_ESPNOW ? "se mandó la orden, pero el enchufe no la ha confirmado" : "es lo último que se mandó: así no llega confirmación"; }
+    if (solo) { if (e == EST_ON || e == EST_OFF) duda = botones[n].tipo == BOTON_ESPNOW || botones[n].tipo == BOTON_AMBOS ? "se mandó la orden, pero el enchufe no la ha confirmado" : "es lo último que se mandó: así no llega confirmación"; }
     else if (!strcmp(est, "ok") || !strcmp(est, "medias") || !strcmp(est, "caido") || !strcmp(est, "enred")) duda = dudaDe(i);
     if (duda.length()) j += ",\"dud\":\"" + duda + "\"";
     j += ",\"mir\":" + String(tiempoMirado[i] ? (long)((millis() - tiempoMirado[i]) / 1000) : -1L);
@@ -533,11 +538,15 @@ void handleApiBotones() {
   if (!checkAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
   empezarJSON();
-  String j = "{\"max\":" + String(MAX_BOTONES) + ",\"tab\":" + String(sincroOido()) + ",\"rf\":" + (emisorRF()[0] ? "true" : "false") + ",\"b\":[";
+  String j = "{\"max\":" + String(MAX_BOTONES) + ",\"tab\":" + String(sincroOido()) + ",\"rf\":" + (emisorRF()[0] ? "true" : "false") + ",\"ref\":\"" + jsonEscape(refTabIP) + "\",\"tabs\":[";
+  for (int i = 0; i < numTableros; i++) j += String(i ? "," : "") + "{\"n\":\"" + jsonEscape(tableros[i].nombre) + "\",\"ip\":\"" + jsonEscape(tableros[i].ip) + "\"}";
+  char fecha[20] = "";
+  if (refTabFecha) { time_t t = refTabFecha; struct tm tm; localtime_r(&t, &tm); strftime(fecha, sizeof(fecha), "%d/%m/%Y %H:%M", &tm); }
+  j += "],\"reff\":\"" + String(fecha) + "\",\"b\":[";
   for (int i = 0; i < numBotones; i++) {
     const BotonWeb& b = botones[i];
     j += String(i ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(b.id);
-    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(estadoBoton(b));
+    j += ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"e\":" + String(estadoBoton(b)) + ",\"tab\":" + String(b.tab);
     int k = aparatoDeBoton(b);
     if (k >= 0 && dispositivos[k].ip.length()) j += ",\"ap\":\"" + jsonEscape(dispositivos[k].nombre.length() ? dispositivos[k].nombre : dispositivos[k].ip) + "\"";
     j += "}";
@@ -909,7 +918,7 @@ bool aplicarImportJSON(const String& json) {
   if (jsonBool(cfg, "tgactivo", tg)) cfgTgActivo = tg;
   if (jsonBool(cfg, "porip", tg)) ordenPorIP = tg;
   if (jsonStr(cfg, "titulos", v)) ponerTitulos(v);
-  if (jsonStr(cfg, "orden", v) && ponerOrden(v)) guardarOrdenNVS();
+  if (jsonStr(cfg, "orden", v) && ponerOrden(ordenAlDia(v))) guardarOrdenNVS();
   { Preferences p; if (p.begin("wdestado", false)) { if (p.isKey("unidos")) p.remove("unidos"); p.end(); } }   // al arrancar se vuelve a juntar lo repetido
   if (jsonStr(cfg, "botones", v) && ponerBotones(v).length() == 0) guardarBotonesNVS();
   bool hayPerif = jsonStr(cfg, "perif", v);
@@ -1481,6 +1490,7 @@ void iniciarServidorWeb() {
   server.on("/perifericos",         HTTP_GET,  []() { paginaFija(PAG_PERIFERICOS); });
   server.on("/perifericos",         HTTP_POST, handleGuardarPerifericos);
   server.on("/api/perifericos",     HTTP_GET,  handleApiPerifericos);
+  server.on("/vigilar",             HTTP_GET,  []() { paginaFija(PAG_VIGILAR); });
   server.on("/botones",             HTTP_GET,  []() { paginaFija(PAG_BOTONES); });
   server.on("/botones",             HTTP_POST, handleGuardarBotones);
   server.on("/api/botones",         HTTP_GET,  handleApiBotones);

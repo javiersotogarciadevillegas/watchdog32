@@ -49,7 +49,7 @@ String botonesTexto() {
   for (int i = 0; i < numBotones; i++) {
     const BotonWeb& b = botones[i];
     if (i) t += ";";
-    t += b.nombre + "|" + String(b.tipo) + "|" + String(b.id) + "|" + String(b.rfon) + "|" + String(b.rfoff);
+    t += b.nombre + "|" + String(b.tipo) + "|" + String(b.id) + "|" + String(b.rfon) + "|" + String(b.rfoff) + "|" + String(b.tab);
   }
   return t;
 }
@@ -64,32 +64,34 @@ String ponerBotones(const String& texto) {
     String linea = texto.substring(ini, fin);
     ini = fin + 1;
     if (n >= MAX_BOTONES) return "Caben " + String(MAX_BOTONES) + " botones como mucho";
-    String c[5];
+    String c[6];
     int campo = 0, a = 0;
-    for (int k = 0; k <= (int)linea.length() && campo < 5; k++)
+    for (int k = 0; k <= (int)linea.length() && campo < 6; k++)
       if (k == (int)linea.length() || linea[k] == '|') { c[campo++] = linea.substring(a, k); a = k + 1; }
     BotonWeb b;
     b.nombre = limpiarTexto(c[0]);
     long tipo = c[1].toInt();
-    b.tipo   = tipo >= BOTON_ESPNOW && tipo <= BOTON_RF_PROPIO ? tipo : BOTON_ESPNOW;
+    b.tipo   = tipo >= BOTON_ESPNOW && tipo <= BOTON_AMBOS ? tipo : BOTON_ESPNOW;
     long id  = c[2].toInt();
     b.rfon   = strtoul(c[3].c_str(), nullptr, 10);
     b.rfoff  = strtoul(c[4].c_str(), nullptr, 10);
     b.estado = 0;
+    b.tab    = constrain((int)c[5].toInt(), 0, 36);
+    bool conId = b.tipo == BOTON_ESPNOW || b.tipo == BOTON_AMBOS;
     if (b.nombre.length() == 0)  return "Hay un botón sin nombre";
     if (b.nombre.length() > 72)  return "El nombre «" + b.nombre + "» es demasiado largo";
-    if (b.tipo == BOTON_ESPNOW && (id < 1 || id > 255)) return "«" + b.nombre + "»: el número de enchufe va del 1 al 255";
-    if (b.tipo == BOTON_ESPNOW && (id == 64 || id == 127)) return "«" + b.nombre + "»: el " + String(id) + " lo usan los tableros para otra cosa. Pon otro número";
-    bool conCodigo = esRF(b.tipo) || b.tipo == BOTON_IR;
-    if (!conCodigo) b.rfon = b.rfoff = 0;
+    if (conId && (id < 1 || id > 255)) return "«" + b.nombre + "»: el número de enchufe va del 1 al 255";
+    if (conId && (id == 64 || id == 127)) return "«" + b.nombre + "»: el " + String(id) + " lo usan los tableros para otra cosa. Pon otro número";
+    bool conCodigo = esRF(b.tipo) || b.tipo == BOTON_IR || b.tipo == BOTON_AMBOS;
+    if (!conCodigo) { b.rfon = 0; if (b.tipo != BOTON_TABLERO || !b.tab || b.rfoff > 255) b.rfoff = 0; }   // rfoff: ver idEsp()
     if (conCodigo && b.rfon == 0 && b.rfoff == 0) return "«" + b.nombre + "»: falta el código";
     if (b.tipo == BOTON_TABLERO && (id < 1 || id > 36)) return "«" + b.nombre + "»: los botones del tablero van del 1 al 36";
-    if (esRF(b.tipo) && (b.rfon > 0xFFFFFF || b.rfoff > 0xFFFFFF)) return "«" + b.nombre + "»: el código RF es demasiado grande";
+    if ((esRF(b.tipo) || b.tipo == BOTON_AMBOS) && (b.rfon > 0xFFFFFF || b.rfoff > 0xFFFFFF)) return "«" + b.nombre + "»: el código RF es demasiado grande";
     // En RF, el botón del tablero que tiene ese código lo dice el tablero al mandarlo
-    b.id = !conCodigo || (b.tipo == BOTON_RF && numBotones == 0 && id >= 0 && id <= 36) ? id : 0;
+    b.id = !conCodigo || conId ? id : b.tipo == BOTON_RF && b.tab ? b.tab : (b.tipo == BOTON_RF && numBotones == 0 && id >= 0 && id <= 36) ? id : 0;
     // Conservar lo que se sabía de los que no han cambiado
     for (int k = 0; k < numBotones; k++)
-      if (botones[k].tipo == b.tipo && (conCodigo || botones[k].id == b.id) && botones[k].rfon == b.rfon && botones[k].rfoff == b.rfoff) { b.estado = botones[k].estado; b.id = botones[k].id; }
+      if (botones[k].tipo == b.tipo && ((conCodigo && !conId) || botones[k].id == b.id) && botones[k].rfon == b.rfon && botones[k].rfoff == b.rfoff) { b.estado = botones[k].estado; if (!b.tab) b.id = botones[k].id; }
     nuevos[n++] = b;
   }
   for (int i = 0; i < n; i++) botones[i] = nuevos[i];
@@ -123,7 +125,7 @@ static void crearBotonesDeFabrica() {
     if (usado) continue;
     BotonWeb& b = botones[numBotones];
     b.nombre = "Botón " + String(numBotones + 1);
-    b.tipo = BOTON_ESPNOW; b.id = id; b.rfon = b.rfoff = 0; b.estado = EST_NOSE;
+    b.tipo = BOTON_ESPNOW; b.id = id; b.rfon = b.rfoff = 0; b.estado = EST_NOSE; b.tab = 0;
     numBotones++;
   }
   guardarBotonesNVS();
@@ -144,7 +146,7 @@ void cargarBotonesNVS() {
 // ── ¿Qué aparatos vigilados alimenta el enchufe de este botón? ─
 static bool esSuEnchufe(const BotonWeb& b, const Dispositivo& d) {
   if (d.ip.length() == 0) return false;
-  if (b.tipo == BOTON_ESPNOW || b.tipo == BOTON_TABLERO) return d.usarESPNOW && d.numBoton == b.id;
+  if (idEsp(b)) return d.usarESPNOW && d.numBoton == idEsp(b);
   if (!esRF(b.tipo)) return false;
   // RF: solo con dos códigos distintos se sabe si se está encendiendo o apagando
   return d.usarRF && d.codigoRF && b.rfon && b.rfoff && b.rfon != b.rfoff && d.codigoRF == b.rfoff;
@@ -174,6 +176,17 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
   if (b.tipo == BOTON_ESPNOW) {
     enviado = enviarESPNOWseguro(b.id * 2 - (encender ? 1 : 0), confirma) ? ENVIO_SI : ENVIO_NO;
     quien = "la radio ESP-NOW no ha podido";
+  } else if (b.tipo == BOTON_AMBOS) {
+    // Lo hace un tablero, que manda las dos cosas. Si no hay, o en él ese código no es de
+    // ningún botón, el ESP-NOW lo manda el Watchdog
+    int boton = 0;
+    uint32_t cod = encender ? (b.rfon ? b.rfon : b.rfoff) : (b.rfoff ? b.rfoff : b.rfon);
+    enviado = enviarRF(cod, quien, encender, &boton, nullptr, RF_POR_CUALQUIERA);
+    if (boton) estadoID[b.id] = encender ? EST_ON : EST_OFF;
+    else if (enviarESPNOWseguro(b.id * 2 - (encender ? 1 : 0), confirma)) {
+      quien = enviado == ENVIO_SI ? "el Watchdog por ESP-NOW y " + quien + " por RF" : "el Watchdog, solo por ESP-NOW (la RF no ha salido: " + quien + ")";
+      enviado = ENVIO_SI;
+    }
   } else if (b.tipo == BOTON_TABLERO) {
     enviado = pedirATablero("/botonPon?b=" + String(b.id) + "&on=" + (encender ? "1" : "0"), quien);
     if (enviado == ENVIO_SI) b.estado = encender ? EST_ON : EST_OFF;
@@ -199,7 +212,7 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
   // Con un solo código no manda lo que se pide, sino cómo queda (y a veces no se sabe)
   bool codigo = esRF(b.tipo) || b.tipo == BOTON_IR;
   const char* que = !codigo ? (encender ? "Encendido" : "Apagado") : b.estado == EST_ON ? "Encendido" : b.estado == EST_OFF ? "Apagado" : "Pulsado (no se sabe cómo queda)";
-  anadirLog(b.nombre, String("🎛️ ") + que + " desde los botones" + (codigo || b.tipo == BOTON_TABLERO ? ", por " + quien : String()) +
+  anadirLog(b.nombre, String("🎛️ ") + que + " desde los botones" + (codigo || b.tipo == BOTON_TABLERO || b.tipo == BOTON_AMBOS ? ", por " + quien : String()) +
             (b.tipo == BOTON_ESPNOW ? (*confirma ? " (confirmado)" : " (el enchufe no ha confirmado)") : ""));
   return "";
 }

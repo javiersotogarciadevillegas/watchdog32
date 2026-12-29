@@ -17,15 +17,21 @@ static uint32_t codigoDe(const BotonWeb& b) { return b.rfoff ? b.rfoff : b.rfon;
 static bool hayAparato(const Dispositivo& d) { return d.nombre.length() || d.ip.length(); }
 static bool conEnchufe(const Dispositivo& d) { return hayAparato(d) && (d.usarESPNOW || (d.usarRF && d.codigoRF)); }
 
-static bool deFabrica(const BotonWeb& b) {
+// El de un tablero copiado lleva en rfoff su nº ESP-NOW (0 = no manda); el hecho a mano, el del botón
+uint8_t idEsp(const BotonWeb& b) {
+  if (b.tipo == BOTON_ESPNOW || b.tipo == BOTON_AMBOS) return b.id;
+  if (b.tipo == BOTON_TABLERO) return b.tab ? b.rfoff : b.id;
+  return 0;
+}
+
+bool deFabrica(const BotonWeb& b) {
   if (!b.nombre.startsWith("Botón ")) return false;
   String n = b.nombre.substring(strlen("Botón "));
   return n.length() && String(n.toInt()) == n;
 }
 
 // En el texto de los botones «|» y «;» separan, y el nombre tiene un tope
-static String nombreBoton(const Dispositivo& d) {
-  String n = d.nombre.length() ? d.nombre : d.ip;
+String nombreValido(String n) {
   n.replace("|", " ");
   n.replace(";", " ");
   if (n.length() > 72) {                         // sin partir una letra con tilde o un emoji
@@ -37,11 +43,16 @@ static String nombreBoton(const Dispositivo& d) {
   return n;
 }
 
+static String nombreBoton(const Dispositivo& d) { return nombreValido(d.nombre.length() ? d.nombre : d.ip); }
+
+// Los de infrarrojos no mueven ningún enchufe
+static bool conEnchufe(const BotonWeb& b) { return idEsp(b) || esRF(b.tipo) || b.tipo == BOTON_AMBOS; }
+
 // ¿Es este botón el enchufe de este aparato?
 bool mismoEnchufe(const Dispositivo& d, const BotonWeb& b) {
   if (!conEnchufe(d)) return false;
-  if (d.usarESPNOW) return (b.tipo == BOTON_ESPNOW || b.tipo == BOTON_TABLERO) && b.id == d.numBoton;
-  return esRF(b.tipo) && codigoDe(b) == d.codigoRF;
+  if (d.usarESPNOW) return idEsp(b) == d.numBoton;
+  return (esRF(b.tipo) || b.tipo == BOTON_AMBOS) && codigoDe(b) == d.codigoRF;
 }
 
 int botonDeAparato(const Dispositivo& d) {
@@ -63,15 +74,17 @@ int aparatoDeBoton(const BotonWeb& b) {
 }
 
 static void ponerEnchufe(Dispositivo& d, const BotonWeb& b) {
-  d.usarESPNOW = b.tipo == BOTON_ESPNOW || b.tipo == BOTON_TABLERO;
-  d.usarRF     = esRF(b.tipo) || (d.usarRF && d.ip.length());   // un vigilado puede llevar los dos
-  if (d.usarESPNOW) d.numBoton = b.id;
-  if (esRF(b.tipo)) { d.codigoRF = codigoDe(b); d.codigoRFon = b.rfoff ? b.rfon : 0; }
+  bool rf = esRF(b.tipo) || b.tipo == BOTON_AMBOS;
+  d.usarESPNOW = idEsp(b) > 0;
+  d.usarRF     = rf || (d.usarRF && d.ip.length());   // un vigilado puede llevar los dos
+  if (d.usarESPNOW) d.numBoton = idEsp(b);
+  if (rf) { d.codigoRF = codigoDe(b); d.codigoRFon = b.rfoff ? b.rfon : 0; }
 }
 
 static void ponerEnchufe(BotonWeb& b, const Dispositivo& d) {
-  if (d.usarESPNOW) {
-    if (b.tipo != BOTON_TABLERO || d.numBoton > 36) b.tipo = BOTON_ESPNOW;
+  if (d.usarESPNOW && b.tipo == BOTON_AMBOS) b.id = d.numBoton;
+  else if (d.usarESPNOW) {
+    if (b.tipo != BOTON_TABLERO || b.tab || d.numBoton > 36) b.tipo = BOTON_ESPNOW;
     b.id = d.numBoton; b.rfon = b.rfoff = 0;
   } else {
     if (!esRF(b.tipo)) b.tipo = perif.rf ? BOTON_RF_PROPIO : BOTON_RF;
@@ -80,6 +93,7 @@ static void ponerEnchufe(BotonWeb& b, const Dispositivo& d) {
     b.rfoff = d.codigoRFon ? d.codigoRF : 0;
   }
   b.estado = EST_NOSE;
+  b.tab = 0;                                     // ya no es como en el tablero
 }
 
 static Dispositivo vacio() {
@@ -114,13 +128,41 @@ static void alFinal(int cual) {
   ordenVista[MAX_ORDEN - 1] = cual;
 }
 
+// Los que se crean solos van al grupo «BOTONES» (si se usan grupos), no al último que haya
+static void alGrupoBotones(int cual) {
+  bool usa = false;
+  int g = -1, libre = -1;
+  for (int k = 0; k < MAX_GRUPOS; k++) {
+    if (tituloGrupo[k].length() == 0) { if (libre < 0) libre = k; continue; }
+    usa = true;
+    if (tituloGrupo[k] == "BOTONES") g = k;
+  }
+  if (usa && g < 0 && libre >= 0) { g = libre; tituloGrupo[g] = "BOTONES"; alFinal(MAX_DISPOSITIVOS + g); }
+  alFinal(cual);
+  if (g < 0) return;
+  int p = 0;                                     // hasta el siguiente título, o el primer hueco vacío
+  while (ordenVista[p] != MAX_DISPOSITIVOS + g) p++;
+  for (p++; p < MAX_ORDEN - 1; p++) {
+    int o = ordenVista[p];
+    if (o >= MAX_DISPOSITIVOS ? tituloGrupo[o - MAX_DISPOSITIVOS].length() > 0 : !hayAparato(dispositivos[o])) break;
+  }
+  for (int k = MAX_ORDEN - 1; k > p; k--) ordenVista[k] = ordenVista[k - 1];
+  ordenVista[p] = cual;
+}
+
 // Crea lo que falte a un lado y a otro. Devuelve cuántas cosas ha creado.
-int enlazarTodo(bool conTitulo) {
+int enlazarTodo() {
   int creados = 0;
   bool orden = false, botonesNuevos = false;
+  // Si un aparato con IP ha tomado el enchufe de uno sin IP, eran el mismo
+  for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
+    if (dispositivos[i].ip.length() || !conEnchufe(dispositivos[i])) continue;
+    int n = botonDeAparato(dispositivos[i]);
+    if (n >= 0 && dispositivos[aparatoDeBoton(botones[n])].ip.length()) ponerAparato(i, vacio());
+  }
   for (int n = 0; n < numBotones; n++) {
     const BotonWeb& b = botones[n];
-    if (deFabrica(b) || b.tipo == BOTON_IR || aparatoDeBoton(b) >= 0) continue;
+    if (deFabrica(b) || !conEnchufe(b) || aparatoDeBoton(b) >= 0) continue;
     int i = 0;
     while (i < MAX_DISPOSITIVOS && hayAparato(dispositivos[i])) i++;
     if (i == MAX_DISPOSITIVOS) { anadirLog(b.nombre, "⚠️ No cabe en 📡 Aparatos: ya hay " + String(MAX_DISPOSITIVOS)); break; }
@@ -128,15 +170,7 @@ int enlazarTodo(bool conTitulo) {
     d.nombre = b.nombre;
     ponerEnchufe(d, b);
     if (!ponerAparato(i, d)) anadirLog(d.nombre, "❌ No se ha podido guardar en la memoria: se perderá al reiniciar");
-    if (conTitulo) {                             // si usa grupos, que no caigan en el último
-      conTitulo = false;
-      int g = 0;
-      bool usa = false;
-      for (int k = 0; k < MAX_GRUPOS; k++) usa |= tituloGrupo[k].length() > 0;
-      while (g < MAX_GRUPOS && tituloGrupo[g].length()) g++;
-      if (usa && g < MAX_GRUPOS) { tituloGrupo[g] = "BOTONES"; alFinal(MAX_DISPOSITIVOS + g); }
-    }
-    alFinal(i);
+    alGrupoBotones(i);
     orden = true;
     creados++;
   }
@@ -184,7 +218,7 @@ void enlazarAlArrancar() {
       ponerAparato(i, d);
     }
   }
-  int c = enlazarTodo(primera);
+  int c = enlazarTodo();
   if (c) anadirLog("SISTEMA", "🔗 Aparatos y botones unidos: " + String(c) + " que faltaban");
   if (primera && p.begin("wdestado", false)) { p.putBool("unidos", true); p.end(); }
 }
@@ -205,7 +239,7 @@ String guardarBotonesWeb(const String& texto) {
     String linea = texto.substring(ini, fin);
     int barras = 0;
     for (unsigned k = 0; k < linea.length(); k++) barras += linea[k] == '|';
-    int de = barras == 5 ? linea.substring(linea.lastIndexOf('|') + 1).toInt() : -1;
+    int de = barras == 6 ? linea.substring(linea.lastIndexOf('|') + 1).toInt() : -1;
     if (de >= 0 && de < nAntes) ahora[de] = n;
     ini = fin + 1;
   }
@@ -215,7 +249,7 @@ String guardarBotonesWeb(const String& texto) {
     if (suBoton[i] < 0 || d.ip.length() == 0) continue;
     int n = ahora[suBoton[i]];
     if (n < 0 && botonDeAparato(d) < 0) error = "«" + antes[suBoton[i]].nombre + "» es el enchufe de «" + (d.nombre.length() ? d.nombre : d.ip) + "». Quítaselo antes en 📡 Aparatos";
-    if (n >= 0 && botones[n].tipo == BOTON_IR) error = "«" + botones[n].nombre + "» es el enchufe de «" + (d.nombre.length() ? d.nombre : d.ip) + "»: no puede ir por infrarrojos";
+    if (n >= 0 && !conEnchufe(botones[n]) && botonDeAparato(d) < 0) error = "«" + botones[n].nombre + "» es el enchufe de «" + (d.nombre.length() ? d.nombre : d.ip) + "»: no puede ir por infrarrojos";
   }
   if (error.length()) {
     for (int i = 0; i < nAntes; i++) botones[i] = antes[i];
@@ -224,6 +258,7 @@ String guardarBotonesWeb(const String& texto) {
   }
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     if (suBoton[i] < 0) continue;
+    if (ahora[suBoton[i]] >= 0 && !conEnchufe(botones[ahora[suBoton[i]]]) && botonDeAparato(dispositivos[i]) >= 0 && dispositivos[i].ip.length()) continue;   // su enchufe lo lleva ya otro botón
     Dispositivo d = dispositivos[i];
     const BotonWeb& viejo = antes[suBoton[i]];
     int n = ahora[suBoton[i]];
@@ -232,14 +267,14 @@ String guardarBotonesWeb(const String& texto) {
       continue;
     }
     bool cambia = !mismoEnchufe(d, botones[n]) || (d.usarRF && !d.usarESPNOW && (botones[n].rfon != viejo.rfon || botones[n].rfoff != viejo.rfoff));
-    if (d.ip.length() == 0 && botones[n].tipo == BOTON_IR) { ponerAparato(i, vacio()); continue; }
+    if (d.ip.length() == 0 && !conEnchufe(botones[n])) { ponerAparato(i, vacio()); continue; }
     if (cambia) ponerEnchufe(d, botones[n]);
     bool nombre = d.ip.length() == 0 && nombreBoton(d) != botones[n].nombre;
     if (nombre) d.nombre = botones[n].nombre;
     if (cambia || nombre) { ponerAparato(i, d); if (cambia) ponerAdrede(i, false); }
   }
   bool ok = guardarBotonesNVS();
-  enlazarTodo(false);
+  enlazarTodo();
   return ok ? String() : String("No caben en la memoria: se perderán al reiniciar");
 }
 

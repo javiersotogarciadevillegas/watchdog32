@@ -196,6 +196,22 @@ void guardarContadoresNVS() {
 // ============================================================
 // ORDEN EN QUE SE ENSEÑAN LOS APARATOS (lo coloca el usuario en 📡 Aparatos)
 // ============================================================
+// Hasta la v3.0 cabían 50 aparatos y los títulos eran los números 50-61: ahora van más atrás
+String ordenAlDia(const String& lista) {
+  int n = 1;
+  for (unsigned i = 0; i < lista.length(); i++) n += lista[i] == ',';
+  if (n != 50 + MAX_GRUPOS) return lista;
+  String t;
+  for (int ini = 0; ini < (int)lista.length();) {
+    int fin = lista.indexOf(',', ini);
+    if (fin < 0) fin = lista.length();
+    int v = lista.substring(ini, fin).toInt();
+    t += (t.length() ? "," : "") + String(v >= 50 ? v - 50 + MAX_DISPOSITIVOS : v);
+    ini = fin + 1;
+  }
+  return t;
+}
+
 // Acepta solo números de hueco válidos y sin repetir; los que falten van al final
 bool ponerOrden(const String& lista) {
   bool visto[MAX_ORDEN] = {};
@@ -271,7 +287,7 @@ void cargarPendientesNVS() {
       p.getBytes("orden", o, c);
       String t;
       for (size_t i = 0; i < c; i++) t += (i ? "," : "") + String(o[i]);
-      ponerOrden(t);
+      ponerOrden(ordenAlDia(t));
     }
   }
   // Lo guardado puede ser de cuando cabían menos aparatos: se lee lo que haya

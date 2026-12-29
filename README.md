@@ -19,7 +19,9 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
-**v3.1 (en preparación):** 📖 Ayuda ampliada y ordenada por apartados que se abren, con buscador. En el registro, los botones con un solo código dicen cómo quedan y qué tablero lo ha emitido. La ficha avisa si un aparato es el propio Watchdog.
+**v3.1:** 📥 En 🎛️ Botones se copian los 36 botones de un tablero (`WatchdogTablero.cpp`; el tablero los da en `/botonesLista`, versión del 29/12/2026). Manda el tablero: nombre, nº y códigos. Enseña antes qué va a cambiar y conserva los aparatos con IP y los botones hechos a mano. Botón nuevo de ESP-NOW y RF a la vez. Pestaña 👁️ Qué se vigila, con todas las casillas juntas. Caben 64 aparatos. Dibujo de cómo se relacionan Panel, Aparatos, Botones y Tablero en la Ayuda. ⚠️ El programa ocupa casi todo su hueco de la memoria: quedan unos 8 KB.
+
+También: 📖 Ayuda ampliada y ordenada por apartados que se abren, con buscador. En el registro, los botones con un solo código dicen cómo quedan y qué tablero lo ha emitido. La ficha avisa si un aparato es el propio Watchdog.
 
 **v3.0:** 📡 Aparatos y 🎛️ Botones unidos (`WatchdogEnlace.cpp`). Cada enchufe se crea una vez y sale en las tres pestañas; la primera vez se juntan los repetidos (sin IP y con el mismo enchufe). La ficha avisa si el enchufe de un aparato vigilado es el del botón de otra cosa. Los aparatos sin IP se encienden con su botón, también por RF o a través de un tablero.
 
