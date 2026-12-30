@@ -1,5 +1,7 @@
 # 🐕 Watchdog ESP32
 
+> 🐕 **Nuevo: Watchdog Mini**, el de reserva con un **ESP8266** (NodeMCU o LoLin V3). Está en la carpeta [`watchdog_mini`](watchdog_mini/README.md), con su propio programa. El Watchdog grande sigue en la v4.4, sin cambios.
+
 Vigilante de red autónomo. Su misión es comprobar que tus dispositivos (cámaras, pantallas, tableros...) siguen vivos y, si no lo están, reiniciarlos cortando y devolviendo la corriente al enchufe que los alimenta.
 
 ## 🆕 Versión 2.0 (28/12/2026)
