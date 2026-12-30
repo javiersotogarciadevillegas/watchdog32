@@ -200,6 +200,14 @@ void handleAccion() {
     if (error.length()) { server.send(409, "application/json", "{\"error\":\"" + jsonEscape(error) + "\"}"); return; }
     server.send(200, "application/json", "{\"ok\":true,\"conf\":" + String(conf ? "true" : "false") + ",\"aviso\":\"" + jsonEscape(aviso) + "\"}");
     return;
+  } else if (a == "parte") {                      // 📰 v = "1,540": activo y minuto del día
+    String v = server.arg("v"), error = ponerParte(v.startsWith("1"), v.substring(v.indexOf(',') + 1).toInt());
+    server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error);
+    return;
+  } else if (a == "parteya") {
+    bool tg = cfgTgToken.length() >= 20 && cfgTgChat.length() >= 3, ok = tg && avisarSiempre(parteTexto(false));
+    server.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "" : tg ? "Hay varios avisos esperando a salir. Prueba en un rato" : "Primero pon el Telegram en ⚙️ Config (token y Chat ID)");
+    return;
   } else if (a == "horario" || a == "crono" || a == "pausab") {   // ⏰ de un botón
     int min = constrain((int)server.arg("min").toInt(), a == "crono" ? 0 : -1, MAX_PAUSA_MIN);
     String aviso, error = a == "horario" ? cambiarHorario(server.arg("k"), server.arg("v")) : a == "crono" ? ponerTemporizador(server.arg("k"), server.arg("v") == "1", min, aviso) : pausarMando(server.arg("k"), min);
@@ -533,6 +541,8 @@ void handleEstado() {
     String duda;
     if (solo) { if (e == EST_ON || e == EST_OFF) duda = botones[n].tipo == BOTON_ESPNOW || botones[n].tipo == BOTON_AMBOS ? "se mandó la orden, pero el enchufe no la ha confirmado" : "es lo último que se mandó: así no llega confirmación"; }
     else if (!strcmp(est, "ok") || !strcmp(est, "medias") || !strcmp(est, "caido") || !strcmp(est, "enred")) duda = dudaDe(i);
+    String sal = d.activo && d.ip.length() ? saludAviso(i) : String();
+    if (sal.length()) j += ",\"sal\":\"" + jsonEscape(sal) + "\"";
     if (duda.length()) j += ",\"dud\":\"" + duda + "\"";
     j += ",\"mir\":" + String(tiempoMirado[i] ? (long)((millis() - tiempoMirado[i]) / 1000) : -1L);
     j += ",\"tot\":" + String(reiniciosTotales[i]) + ",\"fecha\":\"" + fecha + "\",\"enchufe\":" + String(confirmado[i]);
@@ -587,6 +597,27 @@ void handleApiBotones() {
     int k = aparatoDeBoton(b);
     if (k >= 0 && dispositivos[k].ip.length()) j += ",\"ap\":\"" + jsonEscape(dispositivos[k].nombre.length() ? dispositivos[k].nombre : dispositivos[k].ip) + "\"";
     j += horarioJSON(b) + "}";
+    mandarTrozo(j);
+  }
+  j += "]}";
+  mandarTrozo(j, true);
+}
+
+// ============================================================
+// 🩺 SALUD
+// ============================================================
+void handleApiSalud() {
+  if (!checkAuth()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  empezarJSON();
+  String j = "{\"hoy\":\"" + saludDesde(false) + "\",\"ayer\":\"" + saludDesde(true) + "\",\"parte\":" + String(parteActivo ? "true" : "false") + ",\"hora\":" + String(parteHora) +
+             ",\"tg\":" + String(cfgTgToken.length() >= 20 && cfgTgChat.length() >= 3 ? "true" : "false") + ",\"txt\":\"" + jsonLineas(parteTexto(false)) + "\",\"aps\":[";
+  bool primero = true;
+  for (int k = 0; k < MAX_ORDEN; k++) {
+    int i = ordenVista[k];
+    if (i >= MAX_DISPOSITIVOS || !dispositivos[i].activo || dispositivos[i].ip.length() == 0) continue;
+    j += (primero ? "" : ",") + saludJSON(i);
+    primero = false;
     mandarTrozo(j);
   }
   j += "]}";
@@ -803,6 +834,7 @@ void handleExportNVS() {
   json += "    \"leidos\": \""  + leidosTexto() + "\",\n";
   json += "    \"botones\": \""  + jsonEscape(botonesTexto()) + "\",\n";
   json += "    \"horarios\": \"" + horariosTexto() + "\",\n";
+  json += "    \"parte\": \""    + String(parteActivo ? "1," : "0,") + String(parteHora) + "\",\n";
   json += "    \"perif\": \""    + perifTexto() + "\",\n";
   json += "    \"tableros\": \"" + jsonEscape(tablerosTexto()) + "\",\n";
   json += "    \"tgactivo\": "   + String(cfgTgActivo ? "true" : "false") + ",\n";
@@ -974,6 +1006,7 @@ bool aplicarImportJSON(const String& json) {
   if (hayPerif) { guardarPerifNVS(); iniciarPerifericos(); }
   if (jsonStr(cfg, "tgtoken", v)) cfgTgToken = limpiarTexto(v);
   if (jsonStr(cfg, "tgchat", v))  cfgTgChat  = limpiarTexto(v);
+  if (jsonStr(cfg, "parte", v)) ponerParte(v.startsWith("1"), v.substring(v.indexOf(',') + 1).toInt());
   if (jsonLong(cfg, "intervalo", n)) cfgIntervalo = constrain((int)n, 5, 300);
   guardarConfigNVS();
   Serial.println("✅ Config global importada");
@@ -1541,6 +1574,8 @@ void iniciarServidorWeb() {
   server.on("/vigilar",             HTTP_GET,  []() { paginaFija(PAG_VIGILAR); });
   server.on("/botones",             HTTP_GET,  []() { paginaFija(PAG_BOTONES); });
   server.on("/botones",             HTTP_POST, handleGuardarBotones);
+  server.on("/salud",               HTTP_GET,  []() { paginaFija(PAG_SALUD); });
+  server.on("/api/salud",           HTTP_GET,  handleApiSalud);
   server.on("/api/botones",         HTTP_GET,  handleApiBotones);
   server.on("/foto",                HTTP_GET,  handleFoto);
   server.on("/foto",                HTTP_POST, handleFotoFin, handleFotoSubida);

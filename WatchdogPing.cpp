@@ -78,6 +78,13 @@ String jsonEscape(const String& s) {
   return r;
 }
 
+String jsonLineas(const String& s) {
+  String r;
+  int ini = 0, fin;
+  while ((fin = s.indexOf('\n', ini)) >= 0) { r += jsonEscape(s.substring(ini, fin)) + "\\n"; ini = fin + 1; }
+  return r + jsonEscape(s.substring(ini));
+}
+
 // ============================================================
 // HORA DE UNA ENTRADA DEL LOG — fecha real si ya había NTP,
 // si no, el tiempo desde el arranque
@@ -322,6 +329,7 @@ void actuarSobreDispositivo(int idx, const String& motivo) {
   xSemaphoreGive(watchdogMutex);
   guardarPendientesNVS();
   guardarContadoresNVS();
+  saludReinicio(idx);
 
   anadirLog(d.nombre, "🚨 REINICIO: " + motivo + " (apagado " + String(seg) + " s)");
   bool conf = ordenEnchufe(idx, d, false, rfUsada[idx]);
@@ -401,9 +409,7 @@ void ejecutarCicloPing() {
     if (nHistoria[i] < 8) nHistoria[i]++;
     latenciaMs[i] = ms;
     totalMiradas[i]++;
-    if (vivo) {
-      totalOK[i]++;
-    }
+    if (vivo) totalOK[i]++;
     uint8_t teniaFallos = fallosActuales[i], teniaReinicios = reiniciosSeguidos[i];
     if (vivo) { fallosActuales[i] = 0; reiniciosSeguidos[i] = 0; tiempoUltimoOK[i] = millis(); }
     // Relé puesto al revés en su ficha: dice que funciona con el enchufe APAGADO, pero contesta con
@@ -414,6 +420,7 @@ void ejecutarCicloPing() {
     bool corregir = alReves[i] >= 4 && !dispositivos[i].estadoESP;
     if (corregir) { dispositivos[i].estadoESP = true; alReves[i] = 0; }
     xSemaphoreGive(watchdogMutex);
+    saludMirado(i, vivo);
     if (corregir) {
       guardarDispositivoNVS(i);
       anadirLog(d.nombre, "🔧 Tenía el relé puesto al revés en su ficha (por eso se apagaba a los pocos segundos de encenderse). Corregido");

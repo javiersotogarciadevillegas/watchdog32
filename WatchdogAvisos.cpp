@@ -5,7 +5,6 @@
 // ✈️ AVISOS POR TELEGRAM (opcional) — se configura en ⚙️ CONFIG
 // avisar() solo deja el texto en una cola: la vigilancia no espera a internet.
 // ============================================================
-#define AVISO_LARGO 260
 static QueueHandle_t cola = NULL;
 
 // Certificados raíz para comprobar que es Telegram de verdad: el que usa hoy
@@ -100,7 +99,7 @@ bool enviarTelegram(const String& texto, String& error) {
   http.setTimeout(8000);
   if (!http.begin(cli, "https://api.telegram.org/bot" + cfgTgToken + "/sendMessage")) { error = "no se pudo abrir la conexión"; return false; }
   http.addHeader("Content-Type", "application/json");
-  int cod = http.POST("{\"chat_id\":\"" + jsonEscape(cfgTgChat) + "\",\"text\":\"" + jsonEscape(texto) + "\"}");
+  int cod = http.POST("{\"chat_id\":\"" + jsonEscape(cfgTgChat) + "\",\"text\":\"" + jsonLineas(texto) + "\"}");
   http.end();
   if (cod == 200) return true;
   error = cod == 401 || cod == 404 ? "el token no es correcto"
@@ -110,9 +109,9 @@ bool enviarTelegram(const String& texto, String& error) {
 }
 
 static void tareaAvisos(void*) {
-  char txt[AVISO_LARGO];
+  char* txt;
   for (;;) {
-    xQueueReceive(cola, txt, portMAX_DELAY);
+    if (xQueueReceive(cola, &txt, portMAX_DELAY) != pdTRUE) continue;
     // Sin internet se guarda y se reintenta durante unos 30 min
     String error;
     for (int i = 0; i < 60 && !enviarTelegram(txt, error); i++) {
@@ -120,21 +119,28 @@ static void tareaAvisos(void*) {
       if (error.startsWith("el ") || error.startsWith("faltan")) break;   // repetir no lo arregla
       vTaskDelay(pdMS_TO_TICKS(30000));
     }
+    free(txt);
   }
 }
 
 void iniciarAvisos() {
-  cola = xQueueCreate(8, AVISO_LARGO);
+  cola = xQueueCreate(8, sizeof(char*));
   if (cola) xTaskCreatePinnedToCore(tareaAvisos, "avisos", 10240, NULL, 1, NULL, 0);
 }
 
+bool avisarSiempre(const String& texto) {
+  if (!cola) return false;
+  char* t = strdup(texto.c_str());
+  if (!t) return false;
+  if (xQueueSend(cola, &t, 0) == pdTRUE) return true;
+  free(t);
+  return false;
+}
+
 void avisar(const String& texto) {
-  if (!cola || !cfgTgActivo) return;
-  char txt[AVISO_LARGO];
+  if (!cfgTgActivo) return;
   time_t t = time(nullptr);
   char hora[24] = "";
   if (t > 1600000000) { struct tm tm; localtime_r(&t, &tm); strftime(hora, sizeof(hora), " (%d/%m %H:%M)", &tm); }
-  strlcpy(txt, texto.c_str(), sizeof(txt) - sizeof(hora));
-  strlcat(txt, hora, sizeof(txt));
-  xQueueSend(cola, txt, 0);
+  avisarSiempre(texto + hora);
 }

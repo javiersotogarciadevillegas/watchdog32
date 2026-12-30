@@ -19,6 +19,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v3.6:** 🩺 **Salud** (`WatchdogSalud.cpp`): cada 5 minutos pregunta a las cámaras (`/get_rssi`) su señal, su memoria, cuánto llevan encendidas y por qué arrancaron. Avisa si se reinician 3 veces en un día por su cuenta, si les queda poca memoria o si les llega poca señal. Nunca corta la corriente por esto. 📰 **Parte diario por Telegram** a la hora que se elija.
+
 **v3.5:** ⏰ **Horarios** (`WatchdogHorario.cpp`): cada botón puede tener su franja de encendido o de apagado, con días, y con «🔒 Obligatorio» se corrige al minuto si alguien lo cambia. 📋 Un horario se copia a varios botones de una vez. ⏲️ Temporizador de una sola vez. ⏸️ La pausa dura lo que se elija (hasta 7 días, o hasta quitarla) y se recuerda aunque se vaya la luz. El horario va con el enchufe, no con el botón, y manda sobre «Siempre encendido». Caben 60. 🔧 Si un aparato tiene el relé puesto al revés en su ficha (se encendía y a los 5 s se apagaba), se corrige solo.
 
 **v3.4:** 🔒 **Siempre encendido** (en 👁️ Qué se vigila y en la ficha). Si alguien apaga ese aparato desde un tablero, la Alexa o un botón, el Watchdog lo vuelve a encender al minuto, lo apunta y avisa por Telegram. Sin marcar, sigue respetando lo apagado a propósito. En pausa no lo enciende. Hace falta ESP-NOW o dos códigos RF. En la ayuda, cómo probar que el Watchdog funciona.

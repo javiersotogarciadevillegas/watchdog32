@@ -393,6 +393,7 @@ void TareaPingCodigo(void* pvParameters) {
       primerCiclo = false;
       ultimoCicloPing = millis();
       ejecutarCicloPing();
+      atenderSalud();
     }
 
     // Comprobar reencendidos y fin de gracia (cada medio segundo)
@@ -494,6 +495,7 @@ void setup() {
   cargarBotonesNVS();
   cargarPerifNVS();
   cargarHorarios();
+  cargarSalud();
   enlazarAlArrancar();
   cargarSincro();
 
@@ -550,6 +552,7 @@ void loop() {
   atenderAvisosEnchufe();
   atenderSincro();
   atenderHorarios();
+  atenderParte();
 #if CON_OTA_ARDUINO
   ArduinoOTA.handle();
 #endif

@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v3.5"
+#define VERSION_WD      "v3.6"
 #define FECHA_WD        "30/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -355,6 +355,7 @@ bool routerVivo();
 void iniciarRegistro();                  // el registro sobrevive a los reinicios
 void iniciarAvisos();                    // tarea que manda los Telegram
 void avisar(const String& texto);        // lo pone en la cola (no espera)
+bool avisarSiempre(const String& texto); // lo mismo, aunque los avisos estén quitados y sin límite de largo
 bool enviarTelegram(const String& texto, String& error);
 void guardarPendientesNVS();             // qué aparatos están apagados AHORA (por si se va la luz)
 void cargarPendientesNVS();
@@ -408,6 +409,19 @@ void   ponerPausa(int i, int minutos);                     // 0 la quita, -1 has
 String horarioJSON(const BotonWeb& b);
 String avisoHorario(const BotonWeb& b, bool on);
 String duracion(int minutos);
+// 🩺 Revisión médica y parte diario (WatchdogSalud.cpp)
+extern bool parteActivo;
+extern int  parteHora;
+void   cargarSalud();
+void   saludMirado(int i, bool bien);
+void   saludReinicio(int i);
+void   atenderSalud();                                    // en la tarea de vigilancia
+void   atenderParte();                                    // en loop()
+String ponerParte(bool activo, int hora);
+String parteTexto(bool deAyer);
+String saludAviso(int i);
+String saludJSON(int i);
+String saludDesde(bool deAyer);
 // 🔗 Aparatos y botones unidos (WatchdogEnlace.cpp)
 bool   mismoEnchufe(const Dispositivo& d, const BotonWeb& b);
 int    botonDeAparato(const Dispositivo& d);             // -1 = ninguno
@@ -454,6 +468,7 @@ bool stringToMac(const String& str, uint8_t* mac);
 String limpiarTexto(const String& s);    // quita caracteres que rompen NVS/JSON
 String htmlEscape(const String& s);      // para meter texto dentro del HTML
 String jsonEscape(const String& s);      // para meter texto dentro de un JSON
+String jsonLineas(const String& s);      // lo mismo, conservando los saltos de línea
 String formatUptime(unsigned long ms);
 String formatHoraLog(const LogEntry& e); // fecha real si hay NTP, si no uptime
 
