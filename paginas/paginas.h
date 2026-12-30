@@ -509,7 +509,7 @@ static const char PAG_AYUDA[] PROGMEM = CABECERA_HTML R"html(<title>📖 Ayuda</
 <tr><td>apaga el botón 15</td><td>Apaga el que se llama «B15-...». Si no hay ninguno, el que ocupa el sitio 15 en un tablero, y si tampoco, el que lleve un 15 en el nombre</td></tr>
 <tr><td>enciende el quince</td><td>Igual. Los números valen con letras o con cifras</td></tr>
 <tr><td>enciende lámpara pasillo</td><td>Lo busca por el nombre. Basta una parte: «enciende pasillo»</td></tr></table></div>
-<p>⚠️ El 15 es el número del botón en el tablero (del 1 al 36), no su número de ESP-NOW. Si dos tableros tienen un botón 15 distinto, te pregunta cuál.</p>
+<p>⚠️ El 15 es el número del botón en el tablero (del 1 al 36), no su número de ESP-NOW. Si varios valen igual, te pregunta cuál.</p>
 <h3>Reiniciar y pausar</h3><div class="tbl"><table><tr><th>Dices</th><th>Qué hace</th></tr>
 <tr><td>reinicia el 101</td><td>Le corta la corriente y se la devuelve. 101 es el final de su IP; también vale su nombre</td></tr>
 <tr><td>pausa el 101 dos horas</td><td>Deja de vigilarlo ese rato. Si no dices cuánto, una hora. Vale «media hora» y «un día»</td></tr>
