@@ -21,6 +21,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+📄 **Guía del Watchdog de reserva, paso a paso y con pantallas:** `guias/Guia_Watchdog_de_reserva.html`. Pendiente para la próxima versión: pasarla a la 📖 Ayuda, en el tema de la reserva.
+
 **v4.5:** ✈️ **El Telegram de prueba.** Con «hacer caso a lo que yo le escriba al bot» marcado, la prueba podía fallar por falta de memoria: abría una segunda conexión segura. Ahora la manda la misma tarea de los avisos, con una sola conexión, y si falla dice el motivo en la página y en 📋 Registro. La ayuda explica cada fallo y cuenta el Watchdog Mini.
 
 **v4.4:** la 📖 Ayuda, rehecha y mucho más larga: 37 temas, con las pantallas de ejemplo numeradas (21), dibujos animados, ejemplos paso a paso, todos los mensajes explicados y 🔊 lectura en voz alta (la voz del navegador). Los números de botón, separados y en ámbar. Las páginas ya no se quedan con el diseño de la versión anterior. «👁️ Qué se vigila» ya no se sale del cuadro en ventanas medianas. Sin el aviso «volatile» al compilar.
