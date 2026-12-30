@@ -101,29 +101,76 @@ bool enviarTelegram(const String& texto, String& error) {
   http.setTimeout(8000);
   if (!http.begin(cli, "https://api.telegram.org/bot" + cfgTgToken + "/sendMessage")) { error = "no se pudo abrir la conexión"; return false; }
   http.addHeader("Content-Type", "application/json");
+  uint32_t libre = ESP.getFreeHeap();
   int cod = http.POST("{\"chat_id\":\"" + jsonEscape(cfgTgChat) + "\",\"text\":\"" + jsonLineas(texto) + "\"}");
+  char detalle[100] = "";
+  int fallo = cod < 0 ? cli.lastError(detalle, sizeof(detalle)) : 0;      // antes de cerrar
   http.end();
   if (cod == 200) return true;
+  if (cod < 0) {                                  // no ha llegado a contestar: ¿por qué?
+    IPAddress ip;
+    error = !WiFi.hostByName("api.telegram.org", ip) ? "no encuentro api.telegram.org. Mira si hay internet y el DNS de ⚙️ Config (prueba con 8.8.8.8)"
+          : libre < 50000 ? "falta memoria para la conexión segura (quedaban " + String(libre / 1024) + " KB)"
+          : "no hay manera de conectar con Telegram (" + String(cod) + (fallo ? ", " + String(fallo) + " " + detalle : String()) + ", memoria " + String(libre / 1024) + " KB)";
+    return false;
+  }
   error = cod == 401 || cod == 404 ? "el token no es correcto"
         : cod == 400 || cod == 403 ? "el Chat ID no es correcto (¿le has escrito antes al bot?)"
         : "sin respuesta de Telegram (" + String(cod) + ")";
   return false;
 }
 
+// ── El Telegram de prueba ────────────────────────────────────
+// Lo manda esta misma tarea, cerrando antes la conexión de escuchar órdenes. Hasta la v4.4 lo
+// mandaba la página con la otra abierta, y dos conexiones seguras a la vez no caben en la memoria.
+static volatile uint8_t prueba = 0;                // 0 nada, 1 pedida, 2 mandando, 3 ha llegado, 4 ha fallado
+static String pruebaError;                         // solo se escribe en el estado 2 y solo se lee en el 4
+
+bool pedirPrueba() {
+  if (!cola) return false;
+  if (prueba != 1 && prueba != 2) prueba = 1;
+  return true;
+}
+int estadoPrueba(String& error) {
+  int e = prueba;
+  if (e == 4) error = pruebaError;
+  return e;
+}
+void hacerPrueba() {
+  if (prueba != 1) return;
+  prueba = 2;
+  cerrarOrdenes();
+  String error;
+  bool ok = enviarTelegram("🐕 Prueba del Watchdog: si lees esto, los avisos funcionan ✅", error);
+  pruebaError = error;
+  anadirLog("SISTEMA", ok ? String("✈️ Telegram de prueba enviado") : "✈️ Telegram de prueba: " + error);
+  prueba = ok ? 3 : 4;
+}
+
 static void tareaAvisos(void*) {
   char* txt;
   uint32_t espera = 0;
+  bool avisado = false;                            // el fallo se apunta una vez, no en cada aviso
   for (;;) {
+    hacerPrueba();
     // Mientras no hay nada que mandar, mira si le han escrito
-    if (xQueueReceive(cola, &txt, pdMS_TO_TICKS(espera)) != pdTRUE) { espera = mirarOrdenes(); continue; }
+    uint32_t rato = min(espera, (uint32_t)500);
+    if (xQueueReceive(cola, &txt, pdMS_TO_TICKS(rato)) != pdTRUE) {
+      espera -= rato;
+      if (!espera && prueba != 1) espera = mirarOrdenes();
+      continue;
+    }
     cerrarOrdenes();                               // dos conexiones cifradas a la vez gastan mucha memoria
     // Sin internet se guarda y se reintenta durante unos 30 min
     String error;
-    for (int i = 0; i < 60 && !enviarTelegram(txt, error); i++) {
+    bool ok = false;
+    for (int i = 0; i < 60 && !(ok = enviarTelegram(txt, error)); i++) {
       Serial.printf("✈️ Telegram: %s\n", error.c_str());
+      if (!avisado) { avisado = true; anadirLog("SISTEMA", "✈️ No sale un aviso por Telegram: " + error); }
       if (error.startsWith("el ") || error.startsWith("faltan")) break;   // repetir no lo arregla
-      vTaskDelay(pdMS_TO_TICKS(30000));
+      for (int k = 0; k < 60; k++) { hacerPrueba(); vTaskDelay(pdMS_TO_TICKS(500)); }
     }
+    if (ok) avisado = false;
     free(txt);
     espera = 0;
   }

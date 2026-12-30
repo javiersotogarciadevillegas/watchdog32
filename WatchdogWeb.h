@@ -11,8 +11,8 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v4.4"
-#define FECHA_WD        "30/12/2026"
+#define VERSION_WD      "v4.5"
+#define FECHA_WD        "31/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
 
@@ -331,7 +331,7 @@ void handleApiBotones();
 void handleGuardarBotones();
 void handleApiPerifericos();
 void handleGuardarPerifericos();
-void handleProbarTelegram();  // POST /probarTelegram
+void handleProbarTelegram();  // /probarTelegram: POST la pide, GET dice cómo va
 
 // Ayuda
 void handleAyuda();        // GET  /ayuda — página de documentación
@@ -359,6 +359,9 @@ void iniciarAvisos();                    // tarea que manda los Telegram
 void avisar(const String& texto);        // lo pone en la cola (no espera)
 bool avisarSiempre(const String& texto); // lo mismo, aunque los avisos estén quitados y sin límite de largo
 bool enviarTelegram(const String& texto, String& error);
+bool pedirPrueba();                     // la manda la tarea de los avisos
+int  estadoPrueba(String& error);
+void hacerPrueba();
 void guardarPendientesNVS();             // qué aparatos están apagados AHORA (por si se va la luz)
 void cargarPendientesNVS();
 void guardarContadoresNVS();

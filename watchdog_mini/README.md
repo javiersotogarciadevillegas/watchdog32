@@ -39,5 +39,3 @@ No hay que escribir ninguna contraseña en el código.
 **La luz azul:** un destello cada 3 segundos, de reserva y bien; parpadeo lento, tiene el mando; parpadeo rápido, sin WiFi o sin ajustes.
 
 **Versiones siguientes:** por WiFi, en su página → ⬆️ Poner una versión nueva → `watchdog_mini.ino.bin`.
-
-> Para la próxima versión del Watchdog grande: contar el Mini en su Ayuda, en el tema de la reserva.

@@ -457,7 +457,7 @@ static const char* motivoArranque() {
   }
 }
 
-SET_LOOP_TASK_STACK_SIZE(16 * 1024);   // el Telegram de prueba (conexión segura) necesita más pila
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);   // las páginas largas necesitan más pila
 
 void setup() {
   Serial.begin(115200);

@@ -286,7 +286,6 @@ void handleConfiguracion() {
   html += "<title>⚙️ Config Watchdog</title>" + getCSS() + "</head><body>";
   html += "<div style='max-width:760px;margin:0 auto'>";
   html += "<h1>⚙️ CONFIGURACIÓN</h1>" MENU_HTML;
-  if (server.hasArg("tg")) html += "<div class='" + String(server.arg("tg") == "ok" ? "ok-msg'>✅ Telegram enviado: mira el móvil" : "aviso'>❌ Telegram: " + htmlEscape(server.arg("tg"))) + "</div>";
   if (guardado) html += "<div class='ok-msg'>✅ Guardado — reiniciando...</div>";
 
   if (server.hasArg("importError"))
@@ -368,7 +367,12 @@ void handleConfiguracion() {
 
   html += "<br><br><button type='submit' class='btn btn-green' style='width:100%'>💾 GUARDAR Y REINICIAR</button>";
   html += "</form></div>";
-  html += "<div class='card'><form action='/probarTelegram' method='POST'><button class='btn btn-blue' style='width:100%'>✈️ Mandar un Telegram de prueba (con lo ya guardado)</button></form></div>";
+  html += "<div class='card'><button type='button' id='tgp' class='btn btn-blue' style='width:100%'>✈️ Mandar un Telegram de prueba (con lo ya guardado)</button><p id='tgr' style='margin-top:10px' role='status'></p></div>";
+  html += R"js(<script>(()=>{const b=document.getElementById('tgp'),r=document.getElementById('tgr'),q=n=>document.querySelector('[name='+n+']'),z=t=>new Promise(k=>setTimeout(k,t));
+b.onclick=async()=>{if(q('tgtoken').value||q('tgchat').value!=q('tgchat').defaultValue){r.textContent='⚠️ Has cambiado el token o el Chat ID y no lo has guardado. Pulsa antes GUARDAR Y REINICIAR.';return}
+b.disabled=true;r.textContent='⏳ Mandando... Puede tardar medio minuto.';let t='❌ El Watchdog no contesta. Prueba otra vez.';
+try{const p=await fetch('/probarTelegram',{method:'POST'});if(!p.ok)t='❌ '+(await p.text()||'Error '+p.status);else{t='❌ Lleva mucho rato sin terminar. Mira 📋 Registro dentro de un minuto.';for(let i=0;i<50;i++){await z(1500);const j=await fetch('/probarTelegram').then(x=>x.json()).catch(()=>0);if(j&&j.e>2){t=j.e==3?'✅ Enviado: mira el móvil.':'❌ No ha salido: '+j.error;break}}}}catch(e){}
+r.textContent=t;b.disabled=false}})()</script>)js";
   html += "</div></body></html>";
 
   server.send(200, "text/html; charset=utf-8", html);
@@ -778,24 +782,12 @@ void handleFotoFin() {
 // ============================================================
 // TELEGRAM DE PRUEBA
 // ============================================================
-static String paraURL(const String& t) {
-  String r;
-  char b[4];
-  for (size_t i = 0; i < t.length(); i++) {
-    uint8_t c = t[i];
-    if (isalnum(c)) r += (char)c;
-    else { snprintf(b, sizeof(b), "%%%02X", c); r += b; }
-  }
-  return r;
-}
-
 void handleProbarTelegram() {
   if (!checkAuth()) return;
+  if (server.method() == HTTP_POST) { bool ok = pedirPrueba(); server.send(ok ? 200 : 500, "text/plain; charset=utf-8", ok ? "" : "la parte de Telegram no ha arrancado"); return; }
   String error;
-  esp_task_wdt_reset();
-  bool ok = enviarTelegram("🐕 Prueba del Watchdog: si lees esto, los avisos funcionan ✅", error);
-  server.sendHeader("Location", ok ? "/config?tg=ok" : "/config?tg=" + paraURL(error));
-  server.send(303);
+  int e = estadoPrueba(error);
+  server.send(200, "application/json", "{\"e\":" + String(e) + ",\"error\":\"" + jsonEscape(error) + "\"}");
 }
 
 // ============================================================
@@ -1641,6 +1633,7 @@ void iniciarServidorWeb() {
   server.on("/accion",              HTTP_POST, handleAccion);
   server.on("/log.txt",             HTTP_GET,  handleLogTxt);
   server.on("/probarTelegram",      HTTP_POST, handleProbarTelegram);
+  server.on("/probarTelegram",      HTTP_GET,  handleProbarTelegram);
   server.on("/update",              HTTP_GET,  handleUpdate);
   server.on("/update",              HTTP_POST, handleUpdateFin, handleUpdateSubida);
   server.on("/perifericos",         HTTP_GET,  []() { paginaFija(PAG_PERIFERICOS); });

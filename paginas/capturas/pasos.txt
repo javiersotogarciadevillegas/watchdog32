@@ -177,7 +177,7 @@ label:has([name=vozon]) || App de voz || Para la app del móvil. Sin marcar, la 
 #papel || Principal o de reserva || En el Watchdog de siempre, «El principal». La otra opción es solo para la segunda placa.
 #prin || Datos del principal || Solo en el de reserva: a quién tiene que copiar y con qué contraseña.
 button:has-text("GUARDAR Y") || Guardar y reiniciar || Tarda medio minuto en volver. Los enchufes no se tocan.
-button:has-text("prueba") || Telegram de prueba || Guarda primero y luego pulsa aquí. Te tiene que llegar un mensaje.
+button:has-text("prueba") || Telegram de prueba || Guarda primero y luego pulsa aquí. Te tiene que llegar un mensaje; si no, debajo dice por qué.
 
 # actualizar | Poner una versión nueva
 p:has(#v) || La versión que tienes || Compruébala antes y después.

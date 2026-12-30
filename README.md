@@ -1,6 +1,6 @@
 # 🐕 Watchdog ESP32
 
-> 🐕 **Nuevo: Watchdog Mini**, el de reserva con un **ESP8266** (NodeMCU o LoLin V3). Está en la carpeta [`watchdog_mini`](watchdog_mini/README.md), con su propio programa. El Watchdog grande sigue en la v4.4, sin cambios.
+> 🐕 **Nuevo: Watchdog Mini**, el de reserva con un **ESP8266** (NodeMCU o LoLin V3). Está en la carpeta [`watchdog_mini`](watchdog_mini/README.md), con su propio programa. El Watchdog grande no lo necesita para nada.
 
 Vigilante de red autónomo. Su misión es comprobar que tus dispositivos (cámaras, pantallas, tableros...) siguen vivos y, si no lo están, reiniciarlos cortando y devolviendo la corriente al enchufe que los alimenta.
 
@@ -20,6 +20,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 **v2.0.1:** botones ➕ Añadir aparato (en el panel y en 📡 Aparatos) y 🗑️ Quitar.
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
+
+**v4.5:** ✈️ **El Telegram de prueba.** Con «hacer caso a lo que yo le escriba al bot» marcado, la prueba podía fallar por falta de memoria: abría una segunda conexión segura. Ahora la manda la misma tarea de los avisos, con una sola conexión, y si falla dice el motivo en la página y en 📋 Registro. La ayuda explica cada fallo y cuenta el Watchdog Mini.
 
 **v4.4:** la 📖 Ayuda, rehecha y mucho más larga: 37 temas, con las pantallas de ejemplo numeradas (21), dibujos animados, ejemplos paso a paso, todos los mensajes explicados y 🔊 lectura en voz alta (la voz del navegador). Los números de botón, separados y en ámbar. Las páginas ya no se quedan con el diseño de la versión anterior. «👁️ Qué se vigila» ya no se sale del cuadro en ventanas medianas. Sin el aviso «volatile» al compilar.
 Las pantallas de la ayuda son `paginas/capturas/pantallas.html`, y lo que se explica de cada una, `paginas/capturas/pasos.txt`; `paginas/comprimir.py` las junta.
