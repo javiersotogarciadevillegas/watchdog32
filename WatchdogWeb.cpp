@@ -204,6 +204,10 @@ void handleAccion() {
     String v = server.arg("v"), error = ponerParte(v.startsWith("1"), v.substring(v.indexOf(',') + 1).toInt());
     server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error);
     return;
+  } else if (a == "escena" || a == "escenas") {    // 🎬 hacer una, o guardarlas todas
+    String error = a == "escenas" ? cambiarEscenas(server.arg("v")) : server.arg("n") != nombreEscena(i) ? String("Las escenas han cambiado: recarga la página") : hacerEscena(i, "desde la web", false);
+    server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error);
+    return;
   } else if (a == "vaca") {                       // 🏖️
     String error = cambiarVacaciones(server.arg("v"));
     server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error);
@@ -510,6 +514,7 @@ void handleEstado() {
   uint32_t huella;
   uint32_t tamFoto = fotoInfo(&huella);
   j += ",\"foto\":" + String(tamFoto ? huella : 0);
+  if (numeroDeEscenas()) j += ",\"esc\":" + escenasPanel();
   if (vacacionesActivas()) j += ",\"vaca\":true";
   j += ",\"porip\":" + String(ordenPorIP ? "true" : "false") + ",\"red\":" + String(estadoRed) + ",\"clave1234\":" + String(cfgWebPass == "1234" ? "true" : "false");
   j += ",\"hora\":\"" + horaCorta() + "\",\"pausa\":" + String(restanS(pausaTodoDesde, pausaTodoMs)) + ",\"arranque\":" + String(restanS(0, ESPERA_ARRANQUE_MS)) + ",\"aps\":[";
@@ -841,6 +846,7 @@ void handleExportNVS() {
   json += "    \"titulos\": \""  + jsonEscape(titulosTexto()) + "\",\n";
   json += "    \"leidos\": \""  + leidosTexto() + "\",\n";
   json += "    \"botones\": \""  + jsonEscape(botonesTexto()) + "\",\n";
+  json += "    \"escenas\": \""   + jsonEscape(escenasTexto()) + "\",\n";
   json += "    \"vacaciones\": \"" + vacacionesTexto() + "\",\n";
   json += "    \"horarios\": \"" + horariosTexto() + "\",\n";
   json += "    \"parte\": \""    + String(parteActivo ? "1," : "0,") + String(parteHora) + "\",\n";
@@ -1010,6 +1016,7 @@ bool aplicarImportJSON(const String& json) {
   if (jsonStr(cfg, "leidos", v)) ponerLeidos(v);
   else ponerLeidos("");
   if (jsonStr(cfg, "botones", v) && ponerBotones(v).length() == 0) guardarBotonesNVS();
+  ponerEscenas(jsonStr(cfg, "escenas", v) ? v : String());
   ponerVacaciones(jsonStr(cfg, "vacaciones", v) ? v : String());
   ponerHorarios(jsonStr(cfg, "horarios", v) ? v : String());
   bool hayPerif = jsonStr(cfg, "perif", v);
@@ -1586,6 +1593,8 @@ void iniciarServidorWeb() {
   server.on("/vigilar",             HTTP_GET,  []() { paginaFija(PAG_VIGILAR); });
   server.on("/botones",             HTTP_GET,  []() { paginaFija(PAG_BOTONES); });
   server.on("/botones",             HTTP_POST, handleGuardarBotones);
+  server.on("/escenas",             HTTP_GET,  []() { paginaFija(PAG_ESCENAS); });
+  server.on("/api/escenas",         HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); empezarJSON(); escenasJSON([](String& j, bool fin) { mandarTrozo(j, fin); }); });
   server.on("/vacaciones",          HTTP_GET,  []() { paginaFija(PAG_VACACIONES); });
   server.on("/api/vacaciones",      HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", vacacionesJSON()); });
   server.on("/salud",               HTTP_GET,  []() { paginaFija(PAG_SALUD); });

@@ -82,6 +82,8 @@ static bool leerClave(const String& k, uint8_t& cl, uint32_t& cod) {
   return cl <= 3 && cod;
 }
 
+int botonDeClave(const String& k) { uint8_t cl; uint32_t cod; return leerClave(k, cl, cod) ? botonDeClave(cl, cod) : -1; }
+
 // ── Guardar y leer ───────────────────────────────────────────
 static bool guardar() {
   Preferences p;

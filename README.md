@@ -19,6 +19,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v3.9:** 🎬 **Escenas** (`WatchdogEscenas.cpp`): un botón que hace varias cosas («Buenas noches»), hasta 10 escenas de 15 cosas. En el Panel, por Telegram o a una hora.
+
 **v3.8:** 🏖️ **Modo vacaciones** (`WatchdogVacaciones.cpp`): enciende y apaga hasta 12 luces a horas parecidas, pero distintas cada día. Con último día opcional, y también por Telegram («vacaciones sí / no»).
 
 **v3.7:** 📱 **Mandar desde Telegram** (`WatchdogOrdenes.cpp`): «estado», «apaga salón», «reinicia 101», «pausa todo 1 h»... Se activa en ⚙️ Config y solo obedece al Chat ID guardado. Si el nombre no está claro, pregunta y no toca nada.

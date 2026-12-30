@@ -68,11 +68,7 @@ static bool tocaLuz(const LuzVaca& l, uint32_t ya) {
   return horasDe(l, ayerDe(ya), on, off) && m + 1440 < off;      // la de ayer que pasa de medianoche
 }
 
-static int botonDe(const LuzVaca& l) {
-  String k = String(l.cl) + ":" + String(l.cod);
-  for (int n = 0; n < numBotones; n++) if (seSabeComoQueda(botones[n]) && claveBoton(botones[n]) == k) return n;
-  return -1;
-}
+static int botonDe(const LuzVaca& l) { return botonDeClave(String(l.cl) + ":" + String(l.cod)); }
 
 // ── Texto: "activo,mueve,semilla,hasta;cl:cod:de:a;..." (para guardar y para la copia) ──
 String vacacionesTexto() {

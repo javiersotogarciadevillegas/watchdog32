@@ -307,7 +307,8 @@ static String ayuda() {
          "• reinicia 101 (el final de su IP)\n"
          "• pausa 101 2 h / reanuda 101\n"
          "• pausa todo 1 h / reanuda todo\n"
-         "• vacaciones sí / vacaciones no\n\n"
+         "• vacaciones sí / vacaciones no\n"
+         "• el nombre de una escena (/escenas)\n\n"
          "No hace falta el nombre entero ni las tildes.";
 }
 
@@ -319,10 +320,9 @@ static String enchufar(const String& pide, bool on) {
   if (!cual(pide, c, error)) return error;
   if (c.bot < 0) return "«" + nombreDe(c) + "» no tiene enchufe apuntado";
   const BotonWeb b = botones[c.bot];
-  // En los aparatos con IP y el relé al revés, «encender» es dar corriente
-  bool manda = c.ap >= 0 && dispositivos[c.ap].ip.length() && !esRF(b.tipo) && !dispositivos[c.ap].estadoESP ? !on : on, conf = false;
+  bool conf = false;                             // enciende o apaga el ENCHUFE, igual que el tablero y 🎛️ Botones
   origenOrden = "desde Telegram";
-  error = pulsarBoton(c.bot, manda, &conf, aviso);
+  error = pulsarBoton(c.bot, on, &conf, aviso);
   origenOrden = "desde los botones";
   if (error.length()) return "❌ " + nombreDe(c) + ": " + error;
   if (!seSabeComoQueda(b)) return "📤 " + nombreDe(c) + ": orden mandada. Su mando solo tiene un código que cambia de encendido a apagado, así que no sé cómo ha quedado";
@@ -382,6 +382,10 @@ String cumplirOrden(const String& texto) {
   }
   duda.n = 0;
   ordenActual = texto;
+  for (int i = 0; i < numeroDeEscenas(); i++) {   // el nombre de una escena, tal cual
+    String e = llano(nombreEscena(i));
+    if (e.length() && (limpio(s) == limpio(e) || limpio(s) == "escena " + limpio(e))) { String error = hacerEscena(i, "pedida por Telegram", true); return error.length() ? "❌ " + error : String(); }
+  }
   String v = palabra(s);
   while (vacia(v) && s.length() && v != "como") v = palabra(s);
   auto es = [&](std::initializer_list<const char*> l) { for (const char* x : l) if (v.startsWith(x)) return true; return false; };
@@ -392,6 +396,12 @@ String cumplirOrden(const String& texto) {
   if (es({"quita"}) && limpio(s).startsWith("pausa")) { s = limpio(s); palabra(s); return pausar(s, false); }
   if (es({"paus"})) return pausar(s, true);
   if (es({"reanud", "sigue"})) return pausar(s, false);
+  if (es({"escena"})) {
+    if (!numeroDeEscenas()) return "Todavía no hay escenas. Se crean en 🎬 Escenas";
+    String t = s.length() ? "No encuentro esa escena. Las que hay:" : "🎬 Escribe el nombre de una:";
+    for (int i = 0; i < numeroDeEscenas(); i++) t += "\n• " + nombreEscena(i);
+    return t;
+  }
   if (es({"vacacion"})) {                          // «vacaciones», «vacaciones sí», «vacaciones no»
     s = limpio(s);
     if (s.length() == 0) return vacacionesActivas() ? "🏖️ El modo vacaciones está puesto. Para quitarlo: «vacaciones no»" : "🏖️ El modo vacaciones está quitado. Para ponerlo: «vacaciones sí»";
@@ -422,7 +432,8 @@ void atenderOrdenes() {
   if (pedidos && xQueueReceive(pedidos, &txt, 0) == pdTRUE) {
     String t = txt;
     free(txt);
-    avisarSiempre(cumplirOrden(t));
+    t = cumplirOrden(t);
+    if (t.length()) avisarSiempre(t);             // las escenas contestan al acabar
   }
   if (vuelta.ap < 0 || pedirReinicio[vuelta.ap] || esperandoReencender[vuelta.ap] || millis() - vuelta.t < 5000) return;
   int i = vuelta.ap;
