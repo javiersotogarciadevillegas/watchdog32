@@ -244,6 +244,16 @@ String duracion(int minutos) {
   return minutos % 60 ? t + " " + String(minutos % 60) + " min" : t;
 }
 
+// El de reserva toma el mando: solo le toca lo que haya cambiado desde que el principal calló
+void horariosTomar(uint32_t desde) {
+  if (!desde) return;
+  for (int i = 0; i < numHorarios; i++) {
+    int q = toca(horarios[i], desde);
+    horarios[i].hecho = q < 0 ? 2 : q;
+    marcha[i] = Marcha();
+  }
+}
+
 // En cada vuelta de loop(). Una orden como mucho cada vez: así no se encienden todos de golpe
 void atenderHorarios() {
   static unsigned long ultima = 0;
@@ -251,6 +261,7 @@ void atenderHorarios() {
   ultima = millis();
   uint32_t ya = horaYa();
   atenderPausas(ya);
+  if (reservaCallada()) { memset((void*)exigido, 0, sizeof(exigido)); return; }
 
   bool cambia = false, mandado = false;
   uint8_t ahora[MAX_DISPOSITIVOS] = {};

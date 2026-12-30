@@ -19,6 +19,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v4.0:** 🐕🐕 **Watchdog de reserva** (`WatchdogReserva.cpp`): el mismo programa en otra placa. Copia la configuración del principal, se queda callado y toma el mando si pasa 5 minutos sin contestar. Se elige en ⚙️ Config. Una placa recién grabada no le quita la IP al Watchdog que ya funciona: se pone la siguiente libre.
+
 **v3.9:** 🎬 **Escenas** (`WatchdogEscenas.cpp`): un botón que hace varias cosas («Buenas noches»), hasta 10 escenas de 15 cosas. En el Panel, por Telegram o a una hora.
 
 **v3.8:** 🏖️ **Modo vacaciones** (`WatchdogVacaciones.cpp`): enciende y apaga hasta 12 luces a horas parecidas, pero distintas cada día. Con último día opcional, y también por Telegram («vacaciones sí / no»).

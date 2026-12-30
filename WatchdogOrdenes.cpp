@@ -464,6 +464,7 @@ void iniciarOrdenes() {
 uint32_t mirarOrdenes() {
   uint32_t ya = horaYa();
   if (!cfgTgMando || cfgTgToken.length() < 20 || cfgTgChat.length() < 3 || !pedidos) { cerrarOrdenes(); return 60000; }
+  if (!leeTelegram()) { cerrarOrdenes(); mandoEstado = "los mensajes los lee el Watchdog principal"; return 3000; }
   if (otaEnCurso || WiFi.status() != WL_CONNECTED || !ya) { cerrarOrdenes(); mandoEstado = ya ? "sin WiFi" : "esperando a saber la hora"; return 5000; }
   if (!cli && ESP.getFreeHeap() < 75000) { mandoEstado = "el Watchdog anda justo de memoria: reintentando"; return 30000; }
   if (!cli) { cli = new NetworkClientSecure(); cli->setCACert(certificadosTelegram()); web = new HTTPClient(); web->setReuse(true); web->setConnectTimeout(8000); web->setTimeout(16000); }

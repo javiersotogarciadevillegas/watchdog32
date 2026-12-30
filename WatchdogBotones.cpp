@@ -51,7 +51,7 @@ static bool sabeEncender(const Dispositivo& d) {
 
 // En las horas en que su horario lo quiere apagado, la marca no vale
 bool vuelveSolo(int i) {
-  return apagadoAdrede[i] && exigido[i] != EXIGE_APAGADO && (dispositivos[i].siempre || exigido[i] == EXIGE_ENCENDIDO) && sabeEncender(dispositivos[i]) && !enPausa(i);
+  return !reservaCallada() && apagadoAdrede[i] && exigido[i] != EXIGE_APAGADO && (dispositivos[i].siempre || exigido[i] == EXIGE_ENCENDIDO) && sabeEncender(dispositivos[i]) && !enPausa(i);
 }
 
 // ── Guardar y leer: "nombre|tipo|id|rfon|rfoff|tab;nombre|..." ───

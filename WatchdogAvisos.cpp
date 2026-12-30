@@ -145,7 +145,7 @@ bool avisarSiempre(const String& texto) {
 }
 
 void avisar(const String& texto) {
-  if (!cfgTgActivo) return;
+  if (!cfgTgActivo || reservaCallada()) return;
   time_t t = time(nullptr);
   char hora[24] = "";
   if (t > 1600000000) { struct tm tm; localtime_r(&t, &tm); strftime(hora, sizeof(hora), " (%d/%m %H:%M)", &tm); }

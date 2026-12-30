@@ -8,6 +8,7 @@ void cargarConfigNVS() {
   cfgSSID      = prefs.getString("ssid",      DEF_SSID);
   cfgPass      = prefs.getString("pass",      DEF_PASS);
   cfgWebPass   = prefs.getString("webpass",   DEF_WEBPASS);
+  ipPuesta     = prefs.isKey("ip");
   cfgIP        = prefs.getString("ip",        DEF_IP);
   cfgGW        = prefs.getString("gw",        DEF_GW);
   cfgSN        = prefs.getString("sn",        DEF_SN);

@@ -32,6 +32,20 @@ String formatUptime(unsigned long ms) {
 static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v7'>"; }
 
 // Las páginas van comprimidas (gzip) y las abre el navegador. Se cambian en paginas/paginas.h
+// En el de reserva no se cambia nada: se copia del principal
+static const char* EN_EL_PRINCIPAL = "Este es el Watchdog de reserva: eso se cambia en el principal y aquí se copia solo";
+static bool soloEnElPrincipal() {
+  if (!reservaCallada()) return false;
+  server.send(409, "text/plain; charset=utf-8", EN_EL_PRINCIPAL);
+  return true;
+}
+static bool paginaDelPrincipal() {
+  if (!reservaCallada()) return false;
+  if (!checkAuth()) return true;
+  String url = "http://" + cfgPrincipal;
+  server.send(200, "text/html; charset=utf-8", "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>🐕🐕 De reserva</title>" + getCSS() + "</head><body><h1>🐕🐕 Watchdog de reserva</h1>" MENU_HTML "<div class='card' style='text-align:center'><p>Esto se cambia en el Watchdog principal. Aquí se copia solo, en un par de minutos.</p><p style='margin-top:14px'><a class='btn btn-green' style='text-decoration:none;display:inline-block' href='" + htmlEscape(url) + "'>Ir al principal (" + htmlEscape(cfgPrincipal) + ")</a></p></div></body></html>");
+  return true;
+}
 template <size_t N> static void paginaFija(const uint8_t (&gz)[N]) {
   if (!checkAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
@@ -39,7 +53,7 @@ template <size_t N> static void paginaFija(const uint8_t (&gz)[N]) {
   server.send_P(200, "text/html; charset=utf-8", (const char*)gz, N);
 }
 void handleRaiz()         { paginaFija(PAG_PANEL); }
-void handleDispositivos() { paginaFija(PAG_APARATOS); }
+void handleDispositivos() { if (!paginaDelPrincipal()) paginaFija(PAG_APARATOS); }
 void handleUpdate()       { paginaFija(PAG_UPDATE); }
 void handleAyuda()        { paginaFija(PAG_AYUDA); }
 
@@ -94,7 +108,7 @@ void handleApiDispositivos() {
 // GUARDAR DISPOSITIVOS — POST. La página solo manda los que han cambiado.
 // ============================================================
 void handleGuardarDispositivos() {
-  if (!checkAuth()) return;
+  if (!checkAuth() || soloEnElPrincipal()) return;
   int guardados = 0;
   bool cabe = true;
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
@@ -156,6 +170,8 @@ void handleAccion() {
   if (!checkAuth()) return;
   String a = server.arg("a");
   int i = server.arg("i").toInt();
+  static const char* SOLO_PRINCIPAL[] = {"pausa", "porip", "orden", "parte", "escenas", "vaca", "horario", "crono", "pausab", "leertab", "olvidatab"};
+  for (auto s : SOLO_PRINCIPAL) if (a == s && soloEnElPrincipal()) return;
   if (a == "reiniciar" && server.hasArg("i") && i >= 0 && i < MAX_DISPOSITIVOS) {
     pedirReinicio[i] = true;                    // lo hace la tarea de vigilancia
   } else if (a == "pausa") {
@@ -332,6 +348,14 @@ void handleConfiguracion() {
   if (cfgTgMando) html += "<p style='color:#94a3b8;margin:8px 0'>Mandar por Telegram: " + htmlEscape(mandoEstado) + "</p>";
   html += "<small>Para los avisos puedes usar el mismo bot que en las cámaras. <a href='/ayuda#telegram' style='color:#38bdf8'>Cómo se manda por Telegram</a></small>";
 
+  html += "<br><br><h2>🐕🐕 Watchdog de reserva (opcional)</h2>";
+  html += "<label>Este Watchdog es<select class='cfg' name='papel' id='papel' onchange=\"document.getElementById('prin').hidden=this.value!='1'\"><option value='0'>El principal (el de siempre)</option><option value='1'" + String(cfgReserva ? " selected" : "") + ">El de reserva: copia al principal y manda solo si él falla</option></select></label>";
+  html += "<div id='prin'" + String(cfgReserva ? "" : " hidden") + "><div class='form2'><div><label>IP del principal<input class='cfg' type='text' name='prinip' value='" + htmlEscape(cfgPrincipal.length() ? cfgPrincipal : String(DEF_IP)) + "'></label></div>";
+  html += "<div><label>Contraseña de la web del principal<input class='cfg' type='password' name='princlave' autocomplete='off' placeholder='" + String(cfgPrinClave.length() ? "(guardada, sin cambios)" : "la que usas para entrar en él") + "'></label></div></div>";
+  html += "<small style='color:#fbbf24'>⚠️ Los aparatos, botones y horarios que tenga este se cambian por los del principal. La IP, el WiFi, la contraseña y los periféricos de este no se tocan.</small></div>";
+  if (reservaEstado().length()) html += "<p style='color:#94a3b8;margin:8px 0'>" + String(cfgReserva ? "Ahora: " : "De reserva: ") + htmlEscape(reservaEstado()) + "</p>";
+  html += "<small><a href='/ayuda#reserva' style='color:#38bdf8'>Cómo se monta</a></small>";
+
   html += "<br><br><button type='submit' class='btn btn-green' style='width:100%'>💾 GUARDAR Y REINICIAR</button>";
   html += "</form></div>";
   html += "<div class='card'><form action='/probarTelegram' method='POST'><button class='btn btn-blue' style='width:100%'>✈️ Mandar un Telegram de prueba (con lo ya guardado)</button></form></div>";
@@ -346,6 +370,13 @@ void handleConfiguracion() {
 void handleGuardarConfig() {
   if (!checkAuth()) return;
   IPAddress tmp;
+  if (server.hasArg("papel")) {                    // lo primero: si no vale, no se guarda nada
+    String error = ponerReserva(server.arg("papel") == "1", limpiarTexto(server.arg("prinip")), server.arg("princlave"), tmp.fromString(server.arg("ip")) ? server.arg("ip") : cfgIP);
+    if (error.length()) {
+      server.send(400, "text/html; charset=utf-8", "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Config</title>" + getCSS() + "</head><body><h1>⚠️ No se ha guardado</h1><div class='card' style='text-align:center'><p>" + htmlEscape(error) + ".</p><p style='margin-top:14px'><button class='btn-green' onclick='history.back()'>Volver y corregirlo</button></p></div></body></html>");
+      return;
+    }
+  }
   if (server.hasArg("ssid") && server.arg("ssid").length() > 0) cfgSSID = server.arg("ssid");
   // Contraseñas: si el campo llega vacío se mantiene la actual
   if (server.arg("pass").length() > 0)    cfgPass    = server.arg("pass");
@@ -516,6 +547,7 @@ void handleEstado() {
   j += ",\"foto\":" + String(tamFoto ? huella : 0);
   if (numeroDeEscenas()) j += ",\"esc\":" + escenasPanel();
   if (vacacionesActivas()) j += ",\"vaca\":true";
+  j += ",\"res\":" + reservaJSON();
   j += ",\"porip\":" + String(ordenPorIP ? "true" : "false") + ",\"red\":" + String(estadoRed) + ",\"clave1234\":" + String(cfgWebPass == "1234" ? "true" : "false");
   j += ",\"hora\":\"" + horaCorta() + "\",\"pausa\":" + String(restanS(pausaTodoDesde, pausaTodoMs)) + ",\"arranque\":" + String(restanS(0, ESPERA_ARRANQUE_MS)) + ",\"aps\":[";
   bool primero = true;
@@ -535,7 +567,7 @@ void handleEstado() {
     bool solo = d.ip.length() == 0 && n >= 0;             // sin IP: solo se enciende y se apaga
     uint8_t e = solo ? estadoBoton(botones[n]) : d.usarESPNOW ? estadoID[d.numBoton] : EST_NOSE;
     int corriente = e == EST_NOSE ? 0 : (e == EST_ON || e == EST_ON_CONF) == (solo || d.estadoESP) ? 2 : 1;
-    const char* est = solo ? "solo" : esperandoReencender[i] ? "apagado" : vuelveSolo(i) ? "vuelve" : apagadoAdrede[i] ? "adrede" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip"
+    const char* est = solo ? "solo" : esperandoReencender[i] ? "apagado" : vuelveSolo(i) ? "vuelve" : apagadoAdrede[i] ? "adrede" : enGracia[i] ? "gracia" : !d.activo ? "inactivo" : d.ip.length() == 0 ? "sinip" : reservaCallada() ? "reserva"
                     : enPausa(i) ? "pausa" : ultimoResultado[i] == R_VIVO ? "ok" : ultimoResultado[i] == R_A_MEDIAS ? "medias"
                     : ultimoResultado[i] == R_MUERTO ? (enRed[i] ? "enred" : "caido") : "esperando";
     String fecha;
@@ -638,7 +670,7 @@ void handleApiSalud() {
 }
 
 void handleGuardarBotones() {
-  if (!checkAuth()) return;
+  if (!checkAuth() || soloEnElPrincipal()) return;
   if (!server.hasArg("b")) { server.send(400, "text/plain; charset=utf-8", "Faltan los datos"); return; }
   if (server.hasArg("n") && server.arg("n").toInt() != numBotones) { server.send(409, "text/plain; charset=utf-8", "Los botones han cambiado desde otra página. Recárgala y repite"); return; }
   // La página solo manda los hechos a mano: los de los tableros se quedan como están
@@ -825,11 +857,18 @@ void handleUpdateFin() {
 // ============================================================
 // EXPORTAR NVS → JSON descargable
 // ============================================================
+static void mandarTrozo2(String& j, bool fin) { mandarTrozo(j, fin); }
 void handleExportNVS() {
   if (!checkAuth()) return;
 
   server.sendHeader("Content-Disposition", "attachment; filename=\"watchdog_config.json\"");
   empezarJSON();
+  exportarConfig(mandarTrozo2);
+  Serial.println("📥 Config NVS exportada como JSON");
+}
+
+// La misma configuración sirve para la copia de seguridad y para el Watchdog de reserva
+void exportarConfig(void (*manda)(String&, bool)) {
   String json = "{\n";
 
   // ── Config global ─────────────────────────────────────────
@@ -892,13 +931,11 @@ void handleExportNVS() {
     json += "}";
     if (i < MAX_DISPOSITIVOS - 1) json += ",";
     json += "\n";
-    mandarTrozo(json);
+    manda(json, false);
   }
   json += "  ]\n";
   json += "}\n";
-  mandarTrozo(json, true);
-
-  Serial.println("📥 Config NVS exportada como JSON");
+  manda(json, true);
 }
 
 // ============================================================
@@ -989,7 +1026,7 @@ static bool jsonBool(const String& j, const char* clave, bool& out) {
 }
 
 // ── Aplicar el JSON a la configuración ───────────────────────
-bool aplicarImportJSON(const String& json) {
+bool aplicarImportJSON(const String& json, bool copia) {
   String cfg  = bloqueJSON(json, "config", '{');
   String devs = bloqueJSON(json, "dispositivos", '[');
   if (cfg.length() == 0 || devs.length() == 0) {
@@ -999,13 +1036,15 @@ bool aplicarImportJSON(const String& json) {
 
   // Config global
   String v; long n; IPAddress tmp;
-  if (jsonStr(cfg, "ssid", v)    && v.length() > 0) cfgSSID    = v;
-  if (jsonStr(cfg, "pass", v))                      cfgPass    = v;
-  if (jsonStr(cfg, "webpass", v) && v.length() > 0) cfgWebPass = v;
-  if (jsonStr(cfg, "ip",  v) && tmp.fromString(v))  cfgIP  = v;
-  if (jsonStr(cfg, "gw",  v) && tmp.fromString(v))  cfgGW  = v;
-  if (jsonStr(cfg, "sn",  v) && tmp.fromString(v))  cfgSN  = v;
-  if (jsonStr(cfg, "dns", v) && tmp.fromString(v))  cfgDNS = v;
+  if (!copia) {
+    if (jsonStr(cfg, "ssid", v)    && v.length() > 0) cfgSSID    = v;
+    if (jsonStr(cfg, "pass", v))                      cfgPass    = v;
+    if (jsonStr(cfg, "webpass", v) && v.length() > 0) cfgWebPass = v;
+    if (jsonStr(cfg, "ip",  v) && tmp.fromString(v))  cfgIP  = v;
+    if (jsonStr(cfg, "gw",  v) && tmp.fromString(v))  cfgGW  = v;
+    if (jsonStr(cfg, "sn",  v) && tmp.fromString(v))  cfgSN  = v;
+    if (jsonStr(cfg, "dns", v) && tmp.fromString(v))  cfgDNS = v;
+  }
   bool tg;
   if (jsonBool(cfg, "tgactivo", tg)) cfgTgActivo = tg;
   if (jsonBool(cfg, "tgmando", tg)) cfgTgMando = tg;
@@ -1019,7 +1058,7 @@ bool aplicarImportJSON(const String& json) {
   ponerEscenas(jsonStr(cfg, "escenas", v) ? v : String());
   ponerVacaciones(jsonStr(cfg, "vacaciones", v) ? v : String());
   ponerHorarios(jsonStr(cfg, "horarios", v) ? v : String());
-  bool hayPerif = jsonStr(cfg, "perif", v);
+  bool hayPerif = !copia && jsonStr(cfg, "perif", v);     // lo que tiene conectado cada placa es suyo
   if (hayPerif) ponerPerif(v);
   if (jsonStr(cfg, "tableros", v)) hayPerif |= ponerTableros(v).length() == 0;
   if (hayPerif) { guardarPerifNVS(); iniciarPerifericos(); }
@@ -1031,7 +1070,7 @@ bool aplicarImportJSON(const String& json) {
   Serial.println("✅ Config global importada");
 
   // Redes WiFi (los backups antiguos no las tienen: entonces no se tocan)
-  String redes = bloqueJSON(json, "redes", '[');
+  String redes = copia ? String() : bloqueJSON(json, "redes", '[');
   if (redes.length() > 0) {
     int pos = 0;
     for (int i = 0; i < WIFI_MAX_SLOTS; i++) {
@@ -1121,7 +1160,7 @@ void handleImportNVSFin() {
   if (!checkAuth()) { importBuffer = ""; return; }
 
   Serial.printf("📤 JSON recibido: %d bytes\n", importBuffer.length());
-  bool ok = importAutorizado && !importDemasiadoGrande && aplicarImportJSON(importBuffer);
+  bool ok = importAutorizado && !importDemasiadoGrande && aplicarImportJSON(importBuffer, cfgReserva);   // el de reserva conserva su IP
   importBuffer = "";
 
   if (!ok) {
@@ -1290,7 +1329,8 @@ void conectarWiFiMultiRed() {
 
   // Aplicar IP estática antes de conectar
   IPAddress ip, gw, sn, dns;
-  if (ip.fromString(cfgIP) && gw.fromString(cfgGW) &&
+  if (!ipPuesta) {                                // placa nueva: el router le da una, y atenderReserva() elige la fija
+  } else if (ip.fromString(cfgIP) && gw.fromString(cfgGW) &&
       sn.fromString(cfgSN) && dns.fromString(cfgDNS)) {
     WiFi.config(ip, gw, sn, dns);
   } else {
@@ -1590,12 +1630,13 @@ void iniciarServidorWeb() {
   server.on("/perifericos",         HTTP_GET,  []() { paginaFija(PAG_PERIFERICOS); });
   server.on("/perifericos",         HTTP_POST, handleGuardarPerifericos);
   server.on("/api/perifericos",     HTTP_GET,  handleApiPerifericos);
-  server.on("/vigilar",             HTTP_GET,  []() { paginaFija(PAG_VIGILAR); });
-  server.on("/botones",             HTTP_GET,  []() { paginaFija(PAG_BOTONES); });
+  server.on("/vigilar",             HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_VIGILAR); });
+  server.on("/botones",             HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_BOTONES); });
   server.on("/botones",             HTTP_POST, handleGuardarBotones);
-  server.on("/escenas",             HTTP_GET,  []() { paginaFija(PAG_ESCENAS); });
+  server.on("/api/reserva",         HTTP_GET,  []() { if (!checkAuth()) return; if (cfgReserva) { server.send(409, "text/plain", "reserva"); return; } server.send(200, "application/json", reservaRespuesta(server.arg("ip"))); });
+  server.on("/escenas",             HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_ESCENAS); });
   server.on("/api/escenas",         HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); empezarJSON(); escenasJSON([](String& j, bool fin) { mandarTrozo(j, fin); }); });
-  server.on("/vacaciones",          HTTP_GET,  []() { paginaFija(PAG_VACACIONES); });
+  server.on("/vacaciones",          HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_VACACIONES); });
   server.on("/api/vacaciones",      HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", vacacionesJSON()); });
   server.on("/salud",               HTTP_GET,  []() { paginaFija(PAG_SALUD); });
   server.on("/api/salud",           HTTP_GET,  handleApiSalud);

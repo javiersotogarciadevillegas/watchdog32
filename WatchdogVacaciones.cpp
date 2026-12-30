@@ -196,7 +196,7 @@ String cambiarVacaciones(const String& v) {
 // En loop(): como mucho una orden cada vez
 void atenderVacaciones() {
   static unsigned long ultima = 0;
-  if (!activo || otaEnCurso || millis() - ultima < 1000) return;
+  if (!activo || otaEnCurso || reservaCallada() || millis() - ultima < 1000) return;
   ultima = millis();
   uint32_t ya = horaYa();
   if (!ya || millis() < 30000UL) return;

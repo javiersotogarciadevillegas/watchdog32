@@ -372,7 +372,7 @@ void ejecutarCicloPing() {
     bool cronico  = reiniciosSeguidos[i] >= MAX_REINICIOS_SEGUIDOS || (sinCorte && reiniciosSeguidos[i] > 0);
     bool seguia   = cronico && ultimoResultado[i] == R_MUERTO;
     xSemaphoreGive(watchdogMutex);
-    if (!d.activo || d.ip.length() == 0 || saltar) continue;
+    if (!d.activo || d.ip.length() == 0 || saltar || d.ip == cfgIP) continue;   // a sí mismo no puede vigilarse
     if (apagadoAdrede[i]) {
       // Apagado por ti con un botón: solo se mira si alguien lo ha vuelto a encender
       if (millis() - adredeDesde[i] < 30000UL) continue;

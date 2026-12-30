@@ -297,9 +297,15 @@ String parteTexto(bool deAyer) {
 }
 
 // En loop(): cerrar el día a la hora del parte y guardar cada hora
+void saludTomar(uint32_t desde) {               // el de reserva empieza sus cuentas cuando toma el mando
+  if (!desde) return;
+  memset(hoy, 0, sizeof(hoy));
+  hoyDesde = noAntes = desde;
+}
+
 void atenderParte() {
   static unsigned long ultimo = 0, guardado = 0;
-  if (millis() - ultimo < 1000 || otaEnCurso) return;
+  if (millis() - ultimo < 1000 || otaEnCurso || reservaCallada()) return;
   ultimo = millis();
   uint32_t ya = horaYa();
   if (!ya) return;

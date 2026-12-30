@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v3.9"
+#define VERSION_WD      "v4.0"
 #define FECHA_WD        "30/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -415,6 +415,23 @@ String claveBoton(const BotonWeb& b);                      // "0:15": el enchufe
 int    botonDeClave(const String& clave);                 // -1 = ya no está
 bool   seSabeComoQueda(const BotonWeb& b);                 // false = un solo código, que cambia
 bool   todoEnPausa();
+// 🐕🐕 Watchdog de reserva (WatchdogReserva.cpp)
+extern bool   cfgReserva, ipPuesta;
+extern String cfgPrincipal, cfgPrinClave;
+void   cargarReserva();
+void   reservaPreguntar();                                 // en TareaPing
+void   atenderReserva();                                   // en loop()
+bool   reservaCallada();                                   // es el de reserva y el principal funciona: no hacer nada
+bool   leeTelegram();
+String ponerReserva(bool si, const String& ip, const String& clave, const String& miIP);
+String reservaRespuesta(const String& quien);
+String reservaEstado();
+String reservaJSON();
+void   exportarConfig(void (*manda)(String&, bool));
+bool   aplicarImportJSON(const String& json, bool copia = false);   // copia: sin tocar IP, WiFi, contraseña ni 🧩 Periféricos
+void   horariosTomar(uint32_t desde);                      // lo que tocaba hasta «desde» ya lo hizo el principal
+void   escenasTomar(uint32_t desde);
+void   saludTomar(uint32_t desde);
 // 🎬 Escenas (WatchdogEscenas.cpp)
 void   cargarEscenas();
 void   atenderEscenas();                                   // en loop()

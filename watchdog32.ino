@@ -394,9 +394,10 @@ void TareaPingCodigo(void* pvParameters) {
         (primerCiclo || millis() - ultimoCicloPing >= (unsigned long)cfgIntervalo * 1000UL)) {
       primerCiclo = false;
       ultimoCicloPing = millis();
-      ejecutarCicloPing();
-      atenderSalud();
+      if (!reservaCallada()) { ejecutarCicloPing(); atenderSalud(); }
     }
+
+    reservaPreguntar();
 
     // Comprobar reencendidos y fin de gracia (cada medio segundo)
     revisarTemporizadores();
@@ -500,6 +501,7 @@ void setup() {
   cargarVacaciones();
   cargarEscenas();
   cargarSalud();
+  cargarReserva();
   enlazarAlArrancar();
   cargarSincro();
 
@@ -558,6 +560,7 @@ void loop() {
   atenderHorarios();
   atenderVacaciones();
   atenderEscenas();
+  atenderReserva();
   atenderParte();
   atenderOrdenes();
 #if CON_OTA_ARDUINO

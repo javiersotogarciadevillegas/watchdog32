@@ -28,6 +28,9 @@ static const char* quien = "";
 static bool   porTelegram = false;
 static String mal, ojo, ultimoResumen;
 
+static uint32_t tomado = 0;            // el de reserva: hasta esta hora las hizo el principal
+void escenasTomar(uint32_t desde) { tomado = desde; }
+
 static uint32_t horaYa() { time_t t = time(nullptr); return t > 1700000000 ? (uint32_t)t : 0; }
 
 // ── "nombre|hora|dias|cl:cod:1,cl:cod:0;..." ─────────────────
@@ -173,7 +176,7 @@ void atenderEscenas() {
   if (millis() - ultima < 5000) return;
   ultima = millis();
   uint32_t ya = horaYa();
-  if (!ya || millis() < 30000UL || todoEnPausa()) return;
+  if (!ya || millis() < 30000UL || todoEnPausa() || reservaCallada()) return;
   time_t t = ya;
   struct tm tm;
   localtime_r(&t, &tm);
@@ -182,7 +185,10 @@ void atenderEscenas() {
     Escena& e = escenas[i];
     if (e.hora < 0) continue;
     int hace = (m - e.hora + 1440) % 1440, dia = m >= e.hora ? hoy : (hoy + 6) % 7;
-    if (hace >= TARDE_MIN || !(e.dias >> dia & 1) || (e.hecha && ya - e.hecha < 43200UL)) continue;
+    uint32_t tocaba = ya - tm.tm_sec - hace * 60UL;
+    if (tomado && tocaba <= tomado) continue;
+    if (hace >= (tomado && ya - tomado < 1800UL ? 30 : TARDE_MIN)) continue;
+    if (!(e.dias >> dia & 1) || (e.hecha && ya - e.hecha < 43200UL)) continue;
     e.hecha = ya;
     hacerEscena(i, "a su hora", false);
     return;
