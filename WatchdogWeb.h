@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v4.0"
+#define VERSION_WD      "v4.1"
 #define FECHA_WD        "30/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -442,6 +442,7 @@ int    numeroDeEscenas();
 String nombreEscena(int i);
 String hacerEscena(int i, const char* origen, bool telegram);
 String escenasPanel();
+String escenaAcabada();                                    // "" = todavía se está haciendo
 void   escenasJSON(void (*manda)(String&, bool));
 // 🏖️ Modo vacaciones (WatchdogVacaciones.cpp)
 void   cargarVacaciones();
@@ -459,9 +460,23 @@ void     iniciarOrdenes();
 void     atenderOrdenes();                                 // en loop()
 uint32_t mirarOrdenes();                                   // en la tarea «avisos»
 void     cerrarOrdenes();
-String   cumplirOrden(const String& texto);
+enum { CANAL_TG, CANAL_APP, CANAL_WEB };                    // por dónde llega la orden
+String   cumplirOrden(const String& texto, int canal = CANAL_TG);
 String   leerMensaje(const char* json, size_t n, uint32_t ya, int64_t& id);
 const char* certificadosTelegram();
+// 🎤 App de voz (WatchdogVoz.cpp)
+extern bool cfgVoz;
+extern uint16_t cfgVozPuerto;
+extern const char* vozEstado;
+void   cargarVoz();
+void   iniciarVoz();
+void   atenderVoz();                                       // en loop()
+void   ponerVoz(bool on, long puerto, bool otraClave);
+String vozTexto();
+void   ponerVozTexto(const String& t);
+String vozJSON();
+String vozPeticion(const String& p);
+int    vozFalta(const String& p);
 // 🩺 Revisión médica y parte diario (WatchdogSalud.cpp)
 extern bool parteActivo;
 extern int  parteHora;

@@ -502,6 +502,7 @@ void setup() {
   cargarEscenas();
   cargarSalud();
   cargarReserva();
+  cargarVoz();
   enlazarAlArrancar();
   cargarSincro();
 
@@ -542,6 +543,7 @@ void setup() {
   Serial.println("✅ Tarea de vigilancia lanzada");
 
   iniciarAvisos();
+  iniciarVoz();
   anadirLog("SISTEMA", "Watchdog " VERSION_WD " arrancado: " + String(motivoArranque()) + ". IP: " + WiFi.localIP().toString() + ", canal " + String(WiFi.channel()));
   avisar("🐕 Watchdog en marcha: " + String(motivoArranque()));
   digitalWrite(LED_PIN, LOW);
@@ -563,6 +565,7 @@ void loop() {
   atenderReserva();
   atenderParte();
   atenderOrdenes();
+  atenderVoz();
 #if CON_OTA_ARDUINO
   ArduinoOTA.handle();
 #endif

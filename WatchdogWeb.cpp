@@ -170,7 +170,7 @@ void handleAccion() {
   if (!checkAuth()) return;
   String a = server.arg("a");
   int i = server.arg("i").toInt();
-  static const char* SOLO_PRINCIPAL[] = {"pausa", "porip", "orden", "parte", "escenas", "vaca", "horario", "crono", "pausab", "leertab", "olvidatab"};
+  static const char* SOLO_PRINCIPAL[] = {"pausa", "porip", "orden", "parte", "escenas", "vaca", "horario", "crono", "pausab", "leertab", "olvidatab", "decir"};
   for (auto s : SOLO_PRINCIPAL) if (a == s && soloEnElPrincipal()) return;
   if (a == "reiniciar" && server.hasArg("i") && i >= 0 && i < MAX_DISPOSITIVOS) {
     pedirReinicio[i] = true;                    // lo hace la tarea de vigilancia
@@ -215,6 +215,10 @@ void handleAccion() {
     String aviso, error = pulsarBoton(i, server.arg("v") == "1", &conf, aviso);
     if (error.length()) { server.send(409, "application/json", "{\"error\":\"" + jsonEscape(error) + "\"}"); return; }
     server.send(200, "application/json", "{\"ok\":true,\"conf\":" + String(conf ? "true" : "false") + ",\"aviso\":\"" + jsonEscape(aviso) + "\"}");
+    return;
+  } else if (a == "decir") {                      // 🎤 la casilla del Panel: «apaga el botón 15»
+    String r = server.arg("t").length() > 200 ? String("Esa frase es demasiado larga") : cumplirOrden(server.arg("t"), CANAL_WEB);
+    server.send(200, "text/plain; charset=utf-8", r.length() ? r : String("🎬 En marcha"));
     return;
   } else if (a == "parte") {                      // 📰 v = "1,540": activo y minuto del día
     String v = server.arg("v"), error = ponerParte(v.startsWith("1"), v.substring(v.indexOf(',') + 1).toInt());
@@ -348,6 +352,12 @@ void handleConfiguracion() {
   if (cfgTgMando) html += "<p style='color:#94a3b8;margin:8px 0'>Mandar por Telegram: " + htmlEscape(mandoEstado) + "</p>";
   html += "<small>Para los avisos puedes usar el mismo bot que en las cámaras. <a href='/ayuda#telegram' style='color:#38bdf8'>Cómo se manda por Telegram</a></small>";
 
+  html += "<br><br><h2>🎤 App de voz (opcional)</h2>";
+  html += "<label class='chk'><input type='checkbox' name='vozon' value='1' onchange='voz.hidden=!this.checked'" + String(cfgVoz ? " checked" : "") + "><span>Hacer caso a la app de voz del móvil («apaga el botón 15»)</span></label>";
+  html += "<div id='voz'" + String(cfgVoz ? "" : " hidden") + "><label>Puerto (solo para órdenes de voz)<input class='cfg' type='number' name='vozpuerto' min='1024' max='65535' value='" + String(cfgVozPuerto) + "'></label>";
+  if (cfgVoz) html += "<label class='chk'><input type='checkbox' name='vozotra' value='1'><span>Cambiar la clave (si pierdes un móvil). Luego hay que volver a conectar la app</span></label><p style='color:#94a3b8;margin:8px 0'>Ahora: " + htmlEscape(vozEstado) + "</p>";
+  html += "</div><small><a href='/ayuda#voz' style='color:#38bdf8'>Cómo se pone, y cómo usarla fuera de casa</a></small>";
+
   html += "<br><br><h2>🐕🐕 Watchdog de reserva (opcional)</h2>";
   html += "<label>Este Watchdog es<select class='cfg' name='papel' id='papel' onchange=\"document.getElementById('prin').hidden=this.value!='1'\"><option value='0'>El principal (el de siempre)</option><option value='1'" + String(cfgReserva ? " selected" : "") + ">El de reserva: copia al principal y manda solo si él falla</option></select></label>";
   html += "<div id='prin'" + String(cfgReserva ? "" : " hidden") + "><div class='form2'><div><label>IP del principal<input class='cfg' type='text' name='prinip' value='" + htmlEscape(cfgPrincipal.length() ? cfgPrincipal : String(DEF_IP)) + "'></label></div>";
@@ -371,12 +381,16 @@ void handleGuardarConfig() {
   if (!checkAuth()) return;
   IPAddress tmp;
   if (server.hasArg("papel")) {                    // lo primero: si no vale, no se guarda nada
-    String error = ponerReserva(server.arg("papel") == "1", limpiarTexto(server.arg("prinip")), server.arg("princlave"), tmp.fromString(server.arg("ip")) ? server.arg("ip") : cfgIP);
+    long pv = server.arg("vozpuerto").toInt();
+    String error;
+    if (server.hasArg("vozon") && (pv < 1024 || pv > 65535)) error = "El puerto de la app de voz tiene que estar entre 1024 y 65535";
+    if (error.length() == 0) error = ponerReserva(server.arg("papel") == "1", limpiarTexto(server.arg("prinip")), server.arg("princlave"), tmp.fromString(server.arg("ip")) ? server.arg("ip") : cfgIP);
     if (error.length()) {
       server.send(400, "text/html; charset=utf-8", "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Config</title>" + getCSS() + "</head><body><h1>⚠️ No se ha guardado</h1><div class='card' style='text-align:center'><p>" + htmlEscape(error) + ".</p><p style='margin-top:14px'><button class='btn-green' onclick='history.back()'>Volver y corregirlo</button></p></div></body></html>");
       return;
     }
   }
+  if (server.hasArg("vozpuerto")) ponerVoz(server.hasArg("vozon"), server.arg("vozpuerto").toInt(), server.hasArg("vozotra"));
   if (server.hasArg("ssid") && server.arg("ssid").length() > 0) cfgSSID = server.arg("ssid");
   // Contraseñas: si el campo llega vacío se mantiene la actual
   if (server.arg("pass").length() > 0)    cfgPass    = server.arg("pass");
@@ -893,6 +907,7 @@ void exportarConfig(void (*manda)(String&, bool)) {
   json += "    \"tableros\": \"" + jsonEscape(tablerosTexto()) + "\",\n";
   json += "    \"tgactivo\": "   + String(cfgTgActivo ? "true" : "false") + ",\n";
   json += "    \"tgmando\": "    + String(cfgTgMando ? "true" : "false") + ",\n";
+  json += "    \"voz\": \""      + vozTexto() + "\",\n";
   json += "    \"tgtoken\": \""  + jsonEscape(cfgTgToken) + "\",\n";
   json += "    \"tgchat\": \""   + jsonEscape(cfgTgChat) + "\",\n";
   json += "    \"intervalo\": "  + String(cfgIntervalo) + "\n";
@@ -1062,6 +1077,7 @@ bool aplicarImportJSON(const String& json, bool copia) {
   if (hayPerif) ponerPerif(v);
   if (jsonStr(cfg, "tableros", v)) hayPerif |= ponerTableros(v).length() == 0;
   if (hayPerif) { guardarPerifNVS(); iniciarPerifericos(); }
+  if (jsonStr(cfg, "voz", v)) ponerVozTexto(v);
   if (jsonStr(cfg, "tgtoken", v)) cfgTgToken = limpiarTexto(v);
   if (jsonStr(cfg, "tgchat", v))  cfgTgChat  = limpiarTexto(v);
   if (jsonStr(cfg, "parte", v)) ponerParte(v.startsWith("1"), v.substring(v.indexOf(',') + 1).toInt());
@@ -1633,6 +1649,7 @@ void iniciarServidorWeb() {
   server.on("/vigilar",             HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_VIGILAR); });
   server.on("/botones",             HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_BOTONES); });
   server.on("/botones",             HTTP_POST, handleGuardarBotones);
+  server.on("/api/voz",             HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", vozJSON()); });
   server.on("/api/reserva",         HTTP_GET,  []() { if (!checkAuth()) return; if (cfgReserva) { server.send(409, "text/plain", "reserva"); return; } server.send(200, "application/json", reservaRespuesta(server.arg("ip"))); });
   server.on("/escenas",             HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_ESCENAS); });
   server.on("/api/escenas",         HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); empezarJSON(); escenasJSON([](String& j, bool fin) { mandarTrozo(j, fin); }); });

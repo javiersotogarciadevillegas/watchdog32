@@ -203,6 +203,8 @@ String escenasPanel() {
   return j + "],\"escena\":[" + String(cual) + "," + String(paso) + "," + String(cual >= 0 ? escenas[cual].n : 0) + ",\"" + jsonLineas(cual < 0 ? ultimoResumen : String()) + "\"]";
 }
 
+String escenaAcabada() { return cual >= 0 ? String() : ultimoResumen; }
+
 void escenasJSON(void (*manda)(String&, bool)) {
   String j = "{\"max\":" + String(MAX_ESCENAS) + ",\"maxA\":" + String(MAX_ACCIONES) + ",\"hora\":" + String(horaYa() ? "true" : "false") + ",\"n\":" + escenasPanel() + ",\"l\":[";
   for (int i = 0; i < numEscenas; i++) {

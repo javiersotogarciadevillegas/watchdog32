@@ -3,7 +3,8 @@
 #include <Preferences.h>
 
 // ============================================================
-// 📱 MANDAR DESDE TELEGRAM
+// 📱 ENTENDER LO QUE SE PIDE, Y MANDAR DESDE TELEGRAM
+// (la app de voz y la casilla del Panel usan lo mismo: cumplirOrden)
 // Se le escribe al bot «apaga salón» o «estado» y contesta. Solo hace caso al Chat ID de
 // ⚙️ Config. La tarea «avisos» lee los mensajes; lo que piden se hace en loop(), que es de
 // donde salen todas las órdenes a los enchufes.
@@ -158,6 +159,45 @@ static bool encaja(String pide, const String& nombre) {
   return alguna;
 }
 
+// ── Números dichos con letras ────────────────────────────────
+static int numeroDe(const String& w) {
+  static const char* U[] = {"cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidos", "veintitres", "veinticuatro", "veinticinco", "veintiseis", "veintisiete", "veintiocho", "veintinueve"};
+  static const char* D[] = {"treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"};
+  for (int i = 0; i < 30; i++) if (w == U[i]) return i;
+  for (int i = 0; i < 7; i++) if (w == D[i]) return 30 + i * 10;
+  return -1;
+}
+// «lampara treinta y dos» → «lampara 32»
+static String conCifras(String s) {
+  String r;
+  while (s.length()) {
+    String w = palabra(s);
+    int n = numeroDe(w);
+    if (n >= 30 && s.startsWith("y ")) {
+      String q = s.substring(2), u = palabra(q);
+      int k = numeroDe(u);
+      if (k > 0 && k < 10) { n += k; s = q; }
+    }
+    r += (r.length() ? " " : "") + (n < 0 ? w : String(n));
+  }
+  return r;
+}
+// Junto a un número: la palabra «boton», o una B mal oída
+static bool esBoton(const String& w) { return w == "boton" || w == "numero"; }
+static bool esBe(const String& w) { return w == "be" || w == "ve" || w == "uve"; }
+static bool soloCifras(const String& w) { return w.length() && strspn(w.c_str(), "0123456789") == w.length(); }
+// Cambia lo que va delante de un número («boton 15») por otra cosa («b 15», o nada)
+static String delante(String s, bool (*es)(const String&), const char* por) {
+  String r;
+  while (s.length()) {
+    String w = palabra(s);
+    int e = s.indexOf(' ');
+    if (es(w) && soloCifras(e < 0 ? s : s.substring(0, e))) w = por;
+    if (w.length()) r += (r.length() ? " " : "") + w;
+  }
+  return r;
+}
+
 static String limpio(String s) { String r; while (s.length()) { String w = palabra(s); if (!vacia(w)) r += (r.length() ? " " : "") + w; } return r; }
 
 struct Cosa { int ap, bot; };                     // aparato y botón (-1 = no tiene)
@@ -169,8 +209,12 @@ static String nombreDe(const Cosa& c) {
 }
 
 // Si hay varios, se apunta lo que se pidió y basta con contestar el número
-static struct { String orden; Cosa v[MAX_PARECIDOS]; int n; unsigned long t; } duda = {};
+static struct { String orden; Cosa v[MAX_PARECIDOS]; int n; unsigned long t; int canal; } duda = {};
 static String ordenActual;
+static int canal = CANAL_TG;                      // por dónde ha llegado la que se está haciendo
+static const char* const DESDE[] = {"desde Telegram", "desde la app de voz", "desde el Panel, escrito"};
+static const char* const PEDIDO[] = {"pedido por Telegram", "pedido con la app de voz", "pedido desde el Panel"};
+static const char* const PEDIDA[] = {"pedida por Telegram", "pedida con la app de voz", "pedida desde el Panel"};
 static const Cosa* elegida = nullptr;
 
 // De qué se habla. Si hay duda no se toca nada: se dice cuáles se parecen
@@ -178,33 +222,43 @@ static bool cual(const String& pide, Cosa& c, String& error, bool soloAparatos =
   if (elegida) { c = *elegida; elegida = nullptr; return true; }
   Cosa v[MAX_PARECIDOS];
   int n = 0, exactos = 0, unExacto = 0;
-  String p = limpio(pide);
-  if (p.length() == 0) { error = "¿Cuál? Escribe también el nombre. Con /lista los ves todos"; return false; }
+  const String dicho = limpio(pide);
+  String p = dicho;
+  if (p.length() == 0) { error = canal == CANAL_TG ? "¿Cuál? Escribe también el nombre. Con /lista los ves todos" : "¿Cuál? Di también el nombre. Con «lista» los ves todos"; return false; }
   auto mete = [&](int ap, int bot, bool exacto) {
     for (int k = 0; k < min(n, MAX_PARECIDOS); k++) if ((ap >= 0 && v[k].ap == ap) || (bot >= 0 && v[k].bot >= 0 && claveBoton(botones[v[k].bot]) == claveBoton(botones[bot]) && (ap < 0 || v[k].ap < 0))) { if (exacto && !exactos) { exactos = 1; unExacto = k; } return; }
     if (n < MAX_PARECIDOS) { v[n] = {ap, bot}; if (exacto) { exactos++; unExacto = n; } }
     n++;
   };
-  bool numero = p.length() <= 3 && strspn(p.c_str(), "0123456789") == p.length();
-  for (int vez = numero ? 0 : 1; vez < 2 && !n; vez++) {        // un número solo: primero, el final de la IP
-    for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
-      const Dispositivo& d = dispositivos[i];
-      if (d.nombre.length() + d.ip.length() == 0) continue;
-      String nom = limpio(llano(d.nombre));
-      if (vez ? encaja(p, nom) : d.ip.endsWith("." + p)) mete(i, botonDeAparato(d), nom == p);
-    }
-    if (vez && !soloAparatos) for (int k = 0; k < numBotones; k++) {
-      if (deFabrica(botones[k])) continue;
-      String nom = limpio(llano(botones[k].nombre));
-      if (encaja(p, nom)) mete(aparatoDeBoton(botones[k]), k, nom == p);
+  // Primero tal cual. Si no hay nada así: «quince» es 15, «boton 15» y «ve 15» son B15, y
+  // si no, lo que lleve un 15 en el nombre
+  const String cifras = conCifras(dicho), intento[] = {dicho, cifras, delante(delante(cifras, esBoton, "b"), esBe, "b"), delante(cifras, esBoton, "")};
+  bool boton = intento[3] != cifras;
+  for (int q = 0; q < 4 && !n; q++) {
+    if (q && intento[q] == intento[q - 1]) continue;
+    p = intento[q];
+    bool numero = p.length() <= 3 && soloCifras(p) && !boton;
+    for (int vez = numero ? 0 : 1; vez < 2 && !n; vez++) {        // un número solo: primero, el final de la IP
+      for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
+        const Dispositivo& d = dispositivos[i];
+        if (d.nombre.length() + d.ip.length() == 0) continue;
+        String nom = limpio(llano(d.nombre));
+        if (vez ? encaja(p, nom) : d.ip.endsWith("." + p)) mete(i, botonDeAparato(d), nom == p);
+      }
+      if (vez && !soloAparatos) for (int k = 0; k < numBotones; k++) {
+        if (deFabrica(botones[k])) continue;
+        String nom = limpio(llano(botones[k].nombre));
+        if (encaja(p, nom)) mete(aparatoDeBoton(botones[k]), k, nom == p);
+      }
     }
   }
   if (n == 1 || exactos == 1) { c = v[n == 1 ? 0 : unExacto]; return true; }
-  if (!n) { error = "No encuentro «" + pide + "». Con /lista ves los nombres"; return false; }
+  if (!n) { error = "No encuentro «" + pide + (canal == CANAL_TG ? "». Con /lista ves los nombres" : "». Con «lista» ves los nombres"); return false; }
   error = "Hay varios que se parecen. Contéstame con el número:";
   duda.orden = ordenActual;
   duda.n = min(n, MAX_PARECIDOS);
   duda.t = millis();
+  duda.canal = canal;
   memcpy(duda.v, v, sizeof(v));
   for (int k = 0; k < duda.n; k++) {
     String nom = nombreDe(v[k]);
@@ -229,7 +283,7 @@ static int tiempo(String& s, int si_no) {
   if (!por) return si_no;
   int q = resto.lastIndexOf(' ');
   String num = resto.substring(q + 1);
-  long n = num == "un" || num == "una" ? 1 : num == "dos" ? 2 : num == "tres" ? 3 : num.toInt();
+  long n = num == "un" || num == "una" ? 1 : conCifras(num).toInt();
   if (n <= 0 || n > MAX_PAUSA_MIN) return si_no;
   s = q < 0 ? String() : resto.substring(0, q);
   return min(n * por, (long)MAX_PAUSA_MIN);
@@ -296,6 +350,7 @@ static String listar(bool soloEncendidos) {
 }
 
 static String ayuda() {
+  if (canal != CANAL_TG) return "Puedes decir, por ejemplo:\n• apaga lámpara salón\n• enciende el botón 15\n• estado\n• qué hay encendido\n• reinicia el 101 (el final de su IP)\n• pausa el 101 dos horas\n• el nombre de una escena";
   return "🐕 Puedes escribirme:\n"
          "/estado – cómo está todo\n"
          "/encendidos – qué hay encendido\n"
@@ -321,7 +376,7 @@ static String enchufar(const String& pide, bool on) {
   if (c.bot < 0) return "«" + nombreDe(c) + "» no tiene enchufe apuntado";
   const BotonWeb b = botones[c.bot];
   bool conf = false;                             // enciende o apaga el ENCHUFE, igual que el tablero y 🎛️ Botones
-  origenOrden = "desde Telegram";
+  origenOrden = DESDE[canal];
   error = pulsarBoton(c.bot, on, &conf, aviso);
   origenOrden = "desde los botones";
   if (error.length()) return "❌ " + nombreDe(c) + ": " + error;
@@ -339,8 +394,9 @@ static String reiniciar(const String& pide) {
   if (d.ip.length() == 0) return "«" + d.nombre + "» no tiene IP: solo se puede encender o apagar";
   if (!d.usarESPNOW && !(d.usarRF && d.codigoRF)) return "«" + d.nombre + "» no tiene enchufe apuntado: no lo puedo reiniciar";
   if (esperandoReencender[c.ap] || pedirReinicio[c.ap]) return "«" + d.nombre + "» ya se está reiniciando";
-  reinicioDe[c.ap] = "pedido por Telegram";
+  reinicioDe[c.ap] = PEDIDO[canal];
   pedirReinicio[c.ap] = true;
+  if (canal != CANAL_TG) return "🔄 Reiniciando " + nombreDe(c) + ". Tarda un par de minutos. Luego pregúntame: estado " + nombreDe(c);
   vuelta = {c.ap, millis()};
   return "🔄 Reiniciando " + nombreDe(c) + ". Te digo si vuelve";
 }
@@ -352,7 +408,7 @@ static String pausar(String pide, bool pausa) {
     if (p.length() == 0 && pausa) return "¿Qué pongo en pausa? Escribe «pausa 101 2 h» o «pausa todo 1 h»";
     m = min(m, 24 * 60);
     pausaTodoDesde = millis(); pausaTodoMs = m * 60000UL;
-    anadirLog("SISTEMA", m ? "⏸️ Vigilancia en pausa " + duracion(m) + ", desde Telegram" : String("▶️ Vigilancia reanudada desde Telegram"));
+    anadirLog("SISTEMA", m ? "⏸️ Vigilancia en pausa " + duracion(m) + ", " + DESDE[canal] : String("▶️ Vigilancia reanudada, ") + DESDE[canal]);
     return m ? "⏸️ Toda la vigilancia, en pausa " + duracion(m) : String("▶️ Vigilancia en marcha");
   }
   Cosa c;
@@ -365,18 +421,29 @@ static String pausar(String pide, bool pausa) {
   return m ? "⏸️ " + nombreDe(c) + ", en pausa " + duracion(m) + ". Mientras dura no lo toco" : "▶️ " + nombreDe(c) + ": pausa quitada";
 }
 
-String cumplirOrden(const String& texto) {
+// Contestar a una duda: «2», «el dos», «la segunda»
+static int elNumero(const String& s) {
+  String t = limpio(delante(conCifras(s), esBoton, ""));
+  if (t.length() == 0 && s.endsWith("una")) return 1;
+  static const char* O[] = {"primer", "segund", "tercer", "cuart", "quint", "sext", "septim", "octav"};
+  for (int i = 0; i < 8; i++) if (t.startsWith(O[i]) && t.indexOf(' ') < 0) return i + 1;
+  return t.length() == 1 && soloCifras(t) ? t.toInt() : 0;
+}
+
+String cumplirOrden(const String& texto, int por) {
+  canal = por;
   String s = texto;
   int arroba = s.indexOf('@');                    // en los grupos llega «/estado@mibot»
   if (s.startsWith("/") && arroba > 0) { int e = s.indexOf(' '); if (e < 0) s = s.substring(0, arroba); else if (arroba < e) s = s.substring(0, arroba) + s.substring(e); }
   s = llano(s);
-  if (duda.n && s.length() == 1 && s[0] >= '1' && s[0] < '1' + duda.n && millis() - duda.t < 300000UL) {
+  int num = duda.n && duda.canal == canal && millis() - duda.t < 300000UL ? elNumero(s) : 0;
+  if (num >= 1 && num <= duda.n) {
     static Cosa c;
-    c = duda.v[s[0] - '1'];
+    c = duda.v[num - 1];
     duda.n = 0;
     if ((c.ap >= 0 && dispositivos[c.ap].nombre.length() + dispositivos[c.ap].ip.length() == 0) || c.bot >= numBotones) return "Eso ha cambiado. Pídemelo otra vez";
     elegida = &c;
-    String r = cumplirOrden(String(duda.orden));
+    String r = cumplirOrden(String(duda.orden), por);
     elegida = nullptr;
     return r;
   }
@@ -384,13 +451,15 @@ String cumplirOrden(const String& texto) {
   ordenActual = texto;
   for (int i = 0; i < numeroDeEscenas(); i++) {   // el nombre de una escena, tal cual
     String e = llano(nombreEscena(i));
-    if (e.length() && (limpio(s) == limpio(e) || limpio(s) == "escena " + limpio(e))) { String error = hacerEscena(i, "pedida por Telegram", true); return error.length() ? "❌ " + error : String(); }
+    String q = limpio(s), r = q, v = palabra(r);   // «buenas noches», «pon buenas noches», «escena buenas noches»
+    if (v == "escena" || v == "pon" || v == "haz" || v == "activa") { if (r.startsWith("escena ")) palabra(r); } else r = "";
+    if (e.length() && (q == limpio(e) || r == limpio(e))) { String error = hacerEscena(i, PEDIDA[canal], canal == CANAL_TG); return error.length() ? "❌ " + error : String(); }
   }
   String v = palabra(s);
   while (vacia(v) && s.length() && v != "como") v = palabra(s);
   auto es = [&](std::initializer_list<const char*> l) { for (const char* x : l) if (v.startsWith(x)) return true; return false; };
-  if (es({"encendid"})) return listar(true);
-  if (es({"encien", "encend", "conecta", "activa"})) return enchufar(s, true);
+  if (es({"encendid"}) || (v == "hay" && limpio(s).startsWith("encendid"))) return listar(true);
+  if (es({"encien", "encend", "prend", "conecta", "activa"})) return enchufar(s, true);
   if (es({"apag", "desconecta", "desactiva"})) return enchufar(s, false);
   if (es({"reinici", "resete"})) return reiniciar(s);
   if (es({"quita"}) && limpio(s).startsWith("pausa")) { s = limpio(s); palabra(s); return pausar(s, false); }
@@ -423,7 +492,7 @@ String cumplirOrden(const String& texto) {
     return nombreDe(c) + ": " + (e == EST_NOSE ? "❔ no se sabe si está encendido" : encendidoYa(e) ? "🔵 encendido" : "⚪ apagado");
   }
   if (es({"ayuda", "start", "help", "hola"})) return ayuda();
-  return "No te he entendido 🙈\n\n" + ayuda();
+  return (canal == CANAL_TG ? String("No te he entendido 🙈\n\n") : "No he entendido «" + texto + "». ") + ayuda();
 }
 
 // ── En loop() ────────────────────────────────────────────────
