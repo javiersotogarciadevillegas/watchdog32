@@ -29,7 +29,7 @@ String formatUptime(unsigned long ms) {
 // ============================================================
 // PÁGINAS FIJAS — los estilos van en /estilo.css (el navegador los guarda)
 // ============================================================
-static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v7'>"; }
+static String getCSS() { return "<link rel='stylesheet' href='" CSS_ENLACE "'>"; }
 
 // Las páginas van comprimidas (gzip) y las abre el navegador. Se cambian en paginas/paginas.h
 // En el de reserva no se cambia nada: se copia del principal
@@ -1660,6 +1660,12 @@ void iniciarServidorWeb() {
   server.on("/api/botones",         HTTP_GET,  handleApiBotones);
   server.on("/foto",                HTTP_GET,  handleFoto);
   server.on("/foto",                HTTP_POST, handleFotoFin, handleFotoSubida);
+  server.on("/ayuda/pantallas",     HTTP_GET,  []() {   // las pantallas de ejemplo de la ayuda
+    if (!checkAuth()) return;
+    server.sendHeader("Cache-Control", "private, max-age=604800");
+    server.sendHeader("Content-Encoding", "gzip");
+    server.send_P(200, "text/plain; charset=utf-8", (const char*)PANTALLAS_AYUDA, sizeof(PANTALLAS_AYUDA));
+  });
   server.on("/estilo.css",          HTTP_GET,  []() {
     server.sendHeader("Cache-Control", "max-age=604800");
     server.sendHeader("Content-Encoding", "gzip");

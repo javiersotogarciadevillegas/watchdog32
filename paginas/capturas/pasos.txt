@@ -1,0 +1,203 @@
+Los pasos de cada captura de la ayuda: qué se señala || título || explicación.
+Las pantallas (pantallas.html) son las del programa, congeladas, con una casa inventada.
+
+# panel | La parte de arriba del Panel
+.nav || El menú || Son todas las pantallas. Está en todas ellas, así que nunca te quedas sin salida. Lo que más vas a usar es Panel, Botones y Escenas.
+#barra || La barra de datos || La IP del Watchdog, su WiFi con la señal, el canal, cuánto lleva encendido y la versión. Si el canal cambia, los enchufes ESP-NOW tienen que estar en el mismo. Con sensor, sale también la temperatura.
+#frase || La casilla de órdenes || Escribe o dicta una frase, como «apaga el botón 15», y pulsa Hacerlo. En el PC, haz clic dentro y pulsa Windows y H para hablar.
+#esc || Tus escenas || Un botón azul por cada escena. Al pulsarlo la hace en ese momento, tenga hora puesta o no. Mientras la hace, dice por dónde va.
+.card:has(#pausaTxt) || Pausar todo || Para la vigilancia de todos los aparatos un rato. Hazlo antes de grabar una cámara o de desenchufar algo: así no le corta la corriente a medias.
+label:has(#porip) || Ordenar por IP || Marcada, los aparatos salen por su IP. Sin marcar, salen en tu orden y los puedes arrastrar. Tu orden no se pierde al marcarla.
+
+# cuadro | Los cuadros del Panel, uno por aparato
+#aps .grupo >> nth=0 || El título del grupo || Lo pones tú en Aparatos. Manda sobre todo lo que tiene debajo.
+#aps .ap >> nth=1 >> .e || Cómo está || Verde funciona, rojo no responde, naranja está a medias. Aquí van 2 de 3 fallos: con uno más, el Watchdog la reinicia.
+#aps .ap >> nth=1 >> dl || Los datos || Si tiene corriente, cuánto tarda en contestar, cuántas veces contesta, cuántas la ha reiniciado y si el dato es seguro.
+#aps .ap >> nth=1 >> .hor || Su horario || Aparece solo si le has puesto uno. Aquí, encendida de 8 de la mañana a medianoche.
+#aps .ap >> nth=1 >> button:has-text("Reiniciar") || Reiniciar || Corta la corriente, espera y la devuelve. Pregunta antes. Úsalo la primera vez para ver que ese enchufe es el suyo.
+#aps .ap >> nth=1 >> button:has-text("Pausar") || Pausar solo este || Deja de vigilarlo el tiempo que elijas, hasta 7 días, o hasta que tú lo quites.
+#aps .ap >> nth=1 >> button:has-text("Horario") || Horario || Abre su horario y su temporizador.
+#aps .ap >> nth=1 >> button:has-text("Comprobar") || Comprobar ahora || Lo mira en ese momento de varias maneras y te dice qué ha encontrado, también su MAC. No reinicia nada.
+#aps .ap >> nth=3 >> small.malo || Sin enchufe || El router no tiene enchufe apuntado. Se puede vigilar y avisar, pero no reiniciar.
+#aps .ap >> nth=4 >> .e || Sin IP, en azul || Una lámpara no tiene IP. Azul es encendida; gris, apagada. Se sabe por su enchufe.
+#aps .ap >> nth=4 >> button.gordo || Encender o apagar || Un solo botón que hace lo contrario de como está ahora.
+
+# aparatos | La lista de Aparatos
+#poripya || Ordenar por IP || Los coloca por IP de una vez. Respeta los grupos, pero borra el orden que tuvieras a mano dentro de cada uno. Te pregunta antes.
+#nuevoG || Añadir título || Crea un título, como Cámaras o Red de casa. Luego arrastra debajo sus aparatos. Caben 12.
+#lista .ficha >> nth=0 || Un título || Cámbiale el nombre aquí mismo. Si lo quitas, los aparatos no se borran.
+#lista details >> nth=0 >> .tit || Un aparato || La bolita dice cómo está ahora. Toca el nombre para abrir su ficha. Un lápiz al final quiere decir que has cambiado algo y falta guardar.
+#lista details >> nth=0 >> .mover || Moverlo || Arrastra por las tres rayas, o usa las flechas. Se guarda solo.
+
+# ficha | La ficha de un aparato
+#a0 label.chk >> nth=0 || Vigilar este aparato || Sin marcar, sale en el Panel, pero el Watchdog no lo comprueba.
+#a0 label:has([data-c=nom]) || Nombre || Como tú lo llames. Es también lo que dices con la voz. Hasta 32 letras.
+#a0 label:has([data-c=ip]) || IP || A quien pregunta. Vacía si no tiene, como una lámpara. Mejor que la IP sea fija: resérvala en el router.
+#a0 label:has([data-c=tipo]) || Cómo se comprueba || Página web para cámaras y tableros. Ping para casi todo. Puerto para un servicio concreto. Y «que esté en la red» para ordenadores, móviles y teles.
+#a0 label:has([data-c=uESP]) || Reiniciar por ESP-NOW || Márcalo si su enchufe es un receptor tuyo de 4 u 8 relés. Es lo mejor, porque contesta.
+#a0 label:has([data-c=bot]) || Número del enchufe || El mismo que tiene en el tablero. Si te equivocas de número, le cortaría la corriente a otra cosa.
+#a0 label:has([data-c=est]) || Cómo está el relé || Casi siempre, encendido. Si está al revés, la cámara se enciende y a los pocos segundos se apaga. Desde la versión 3.5 se corrige solo.
+#a0 label:has([data-c=uRF]) || Reiniciar por radiofrecuencia || Para enchufes de mando de 433. Debajo van los dos códigos, el de apagar y el de encender.
+#a0 label:has([data-c=smp]) || Siempre encendido || Si alguien lo apaga, el Watchdog lo vuelve a encender al minuto.
+#a0 label:has([data-c=mFal]) || Fallos seguidos || Cuántas veces tiene que fallar para reiniciarlo. 3 va bien. Con mala cobertura, pon 5.
+#a0 label:has([data-c=tAp]) || Segundos apagado || Cuánto está sin corriente. 5 va bien. Si lleva batería o condensadores grandes, pon 10 o 15.
+#a0 label:has([data-c=tGr]) || Segundos que tarda en arrancar || Durante ese tiempo no se le cuentan fallos. Si se reinicia dos veces seguidas, súbelo.
+#a0 p.malo || Los avisos || Aquí te dice si algo no cuadra: una IP repetida, un número que es de otro botón, o que falta un código. Léelo antes de guardar.
+#a0 button.btn-red || Quitar || Lo quita de la lista. No se borra de verdad hasta que pulsas Guardar cambios.
+
+# botones | La pantalla de Botones
+#tabs || Una pestaña por tablero || Cada tablero con sus 36 botones, y al final los que has hecho a mano.
+#ref || Si está al día || Dice cuándo lo leíste y si en el tablero ha cambiado algo desde entonces.
+#leer || Leer los botones || Copia del tablero los nombres, los números y los códigos. Antes de cambiar nada te dice cuántos son nuevos y te pregunta.
+#olvida || Olvidar || Quita de aquí los botones de ese tablero. En el tablero no se toca nada.
+#bs .ap >> nth=0 >> .e || Cómo está || «Confirmado» es que el enchufe ha contestado. «Sin confirmar» es solo lo último que se le mandó.
+#bs .ap >> nth=0 >> small || Cómo se manda || El número de botón y por dónde va la orden: ESP-NOW, radiofrecuencia o infrarrojos.
+#bs .ap >> nth=0 >> button.gordo || Encender o apagar || Lo hace el tablero de esa pestaña, que es el que está cerca del enchufe.
+#bs .ap >> nth=0 >> button:has-text("Horario") || Horario || Horario, temporizador y pausa de ese botón.
+
+# editar | Crear y cambiar botones hechos a mano
+#bs .ap >> nth=0 >> label >> nth=0 || Nombre || Hasta 24 letras. Ponle uno fácil de decir en voz alta.
+#bs .ap >> nth=0 >> select || Quién manda la orden || Lo más importante. Debajo te explica en cada caso el camino que sigue la orden.
+#bs .ap >> nth=0 >> label:has([data-c=id]) || Número del enchufe || El que tiene programado el receptor, del 1 al 255. El 64 y el 127 no se pueden usar.
+#bs .ap >> nth=1 >> label:has([data-c=on]) || Código de encender || Solo sale si eliges radiofrecuencia.
+#bs .ap >> nth=1 >> label:has([data-c=off]) || Código de apagar || Con un cero se usa el mismo para las dos cosas. Entonces no se puede saber cómo queda, y tampoco ponerle horario.
+#bs .ap >> nth=0 >> button.btn-red || Quitar || Lo quita. Se hace de verdad al pulsar Guardar.
+
+# horario | El horario de un botón
+dialog label:has-text("Tiene que estar") || Encendido o apagado || Qué quieres que pase en esas horas.
+dialog .dos || Desde y hasta || Las horas. Vale pasar de medianoche: de 22:00 a 6:00 está bien.
+dialog .dias || Los días || Marca los que quieras. Si pasa de medianoche, cuenta el día en que empieza.
+dialog label:has-text("El resto del tiempo") || El resto del tiempo || «Lo contrario» lo apaga fuera de esas horas. «Como yo lo deje» no toca nada fuera de ellas.
+dialog label.chk:has-text("Obligatorio") || Obligatorio || Si alguien lo cambia a mano, el Watchdog lo pone bien al minuto. Sin marcar, solo da la orden a la hora de encender y a la de apagar.
+dialog .resumen || El resumen || Te lo dice con palabras. Léelo antes de guardar: es la mejor manera de no equivocarse.
+dialog button:has-text("Copiar a otros") || Copiar a otros botones || El mismo horario para varios de una vez, por ejemplo todas las cámaras.
+dialog summary:has-text("Temporizador") || Temporizador || Encender o apagar dentro de un rato, una sola vez.
+dialog summary:has-text("Pausa") || Pausa || Que no haga caso a su horario durante un tiempo. Se queda como tú lo dejes.
+
+# vigilar | Qué se vigila
+#si || Marcar todos || Marca de golpe todo lo que tiene IP. Al lado, para quitarlos todos.
+.vg >> nth=0 >> input >> nth=0 || Vigilar || En verde, los que se vigilan. Si no tiene IP, no se puede marcar.
+.vg >> nth=0 >> input[type=text] || Su IP || La puedes poner o cambiar aquí mismo, sin abrir su ficha.
+.vg >> nth=0 >> select || Cómo se comprueba || Lo mismo que en la ficha: página web, ping, puerto o que esté en la red.
+.vg >> nth=0 >> label || Siempre encendido || Para lo que no debe apagarse nunca. Necesita un enchufe ESP-NOW, o de radiofrecuencia con dos códigos.
+.vg >> nth=2 >> small || Qué puede hacer || Te dice si lo puede reiniciar o si solo puede avisarte.
+
+# escenas | Tus escenas
+#l .ap >> nth=0 >> .hor || Se hace sola || Esta tiene hora: se hace sola a las 23:30 todos los días.
+#l .ap >> nth=0 >> ul || Lo que hace || Cada cosa, en el orden en que se hace. De una en una.
+#l .ap >> nth=0 >> button.gordo || Hacer ahora || La hace en este momento. Vale igual si tiene hora que si no.
+#l .ap >> nth=1 >> .n || Una escena sin hora || No tiene reloj, así que no hace nada ella sola. Está preparada, esperando a que tú la pidas.
+#l .ap >> nth=0 >> button:has-text("Cambiar") || Cambiar || Abre el cuadro para añadir o quitar cosas.
+#nueva || Nueva escena || Caben 10 escenas.
+
+# escena | Preparar una escena
+dialog label:has-text("Nombre") >> nth=0 || El nombre || Es lo que dirás con la voz o escribirás en Telegram. Mejor corto: «Buenas noches», «Cine».
+dialog input[type=search] || Buscar || Escribe el nombre o el número del botón. Con 33 sale el 33 de cada tablero.
+dialog .num >> nth=0 || El número del botón || En amarillo, su sitio en el tablero, del 1 al 36.
+dialog .li select >> nth=0 || Qué hacer || Encender, Apagar o No tocar. Lo que dejes en No tocar se queda como esté.
+dialog details:not([open]) summary >> nth=0 || Los demás tableros || Tócalos para abrirlos. Lo que ya hace la escena sale siempre arriba del todo.
+dialog b:has-text("elegida") || Cuántas llevas || Caben 40 cosas en cada escena.
+dialog label.chk || Hacerla sola || Si la marcas, eliges hora y días. Sin marcar, solo se hace cuando tú la pides.
+dialog .dias || Los días || Los que marques, a esa hora.
+
+# vacaciones | El modo vacaciones, puesto
+#msg || Cómo está || Puesto o quitado, y hasta cuándo.
+#du || Cuánto dura || Hasta que lo quites, unos días desde hoy, o hasta una fecha.
+#cuando || La última noche || Te la escribe con el día de la semana, para que compruebes que no te has equivocado.
+#mu || Cuánto se mueven las horas || Con 20 minutos, cada día sale una hora distinta, como mucho 20 minutos antes o después de la que tú pones.
+#si || Empezar o guardar || Dice cuántas luces llevas marcadas. Nada empieza hasta que lo pulsas.
+.vl.si >> nth=0 >> .tr || Las horas que pones tú || De 21:00 a 23:30. Alrededor de estas horas es donde se mueve.
+.vl.si >> nth=0 >> .tr small || Las horas de hoy || Lo que ha salido hoy en el sorteo. Mañana serán otras.
+.vl.si >> nth=1 || Una luz con dos tramos || Un rato por la mañana y otro por la noche. Caben 4 tramos en cada luz.
+.vl.si >> nth=0 >> button:has-text("Otro tramo") || Otro tramo || Añade otro rato del día para esta misma luz.
+.vl.si >> nth=0 >> button:has-text("Estas horas") || Copiar las horas || Las pone iguales en todas las que tengas marcadas.
+
+# salud | La salud de las cámaras
+.sel || Hoy o ayer || Las cuentas de hoy, o las del día anterior completo.
+#aps .ap >> nth=0 >> .e || El resumen || En naranja, algo que mirar. Aquí, una cámara que se reinicia sola, con poca memoria y poca señal.
+#aps .ap >> nth=0 >> dd >> nth=2 || Último arranque || Por qué se encendió la última vez. «Fallo del programa» o «bajada de tensión» son averías; «encendida» es que se enchufó.
+#aps .ap >> nth=0 >> dd >> nth=3 || Señal WiFi || Cuanto más cerca de cero, mejor. Menos 81 es mala: acércala al router o pon un repetidor.
+#aps .ap >> nth=0 >> dd >> nth=4 || Memoria libre || Por debajo de 25 KB durante un cuarto de hora, te avisa.
+#aps .ap >> nth=1 >> .e || Una que está bien || Con esta puedes comparar.
+#yo || El propio Watchdog || Cuánto lleva encendido y cuánta memoria le queda.
+
+# parte | El parte diario
+#parte label.chk || Mandármelo || Un mensaje al día por Telegram.
+#h || A qué hora || A esa hora se cierran las cuentas del día y empiezan otras.
+#gu || Guardar || Sin guardar no cambia nada.
+#ya || Mandar uno ahora || Para probar que te llega.
+#txt || Cómo sería || Primero lo que hay que mirar; después, lo que va bien. Si un día no te llega, es que falla el Watchdog o internet.
+
+# periferia | Periféricos
+label:has(#rf) || Emisor de radiofrecuencia || Solo si se lo has soldado al Watchdog. Si no, déjalo sin marcar: lo mandan los tableros.
+#rfl || El modelo || El CC1101 se detecta solo. El FS1000A no se puede detectar: elígelo tú.
+label:has(#tx) || Emisor de infrarrojos || Para mandar a la tele o al aire, como su mando.
+label:has(#rx) || Receptor de infrarrojos || Solo para copiar los códigos de un mando. Luego se puede quitar.
+label:has(#te) || Sensor de temperatura || La temperatura sale arriba en el Panel.
+#tabs .ap >> nth=0 || Un tablero || Su nombre, su IP y la contraseña de su web. Sin la contraseña, el tablero no hace caso.
+#tabs .ap >> nth=0 >> .asa || El orden importa || Arrástralo. El primero que conteste es el que emite la radiofrecuencia.
+#tabs .ap >> nth=0 >> button:has-text("Comprobar") || Comprobar || Mira si el tablero contesta y si la contraseña es buena.
+#mas || Añadir tablero || Caben 8. Los botones se pueden leer de 4.
+
+# registro | El registro
+a:has-text("Descargar") || Descargar completo || Aquí salen los últimos 60. En el fichero van muchos más.
+button:has-text("Borrar") || Borrar || Lo vacía entero. Te pregunta antes.
+tbody tr >> nth=0 || Lo más nuevo, arriba || La hora, de quién es y qué ha pasado.
+tr:has-text("apagado 5 s") || Un reinicio || Se lee de abajo arriba: falla una vez, falla otra, la reinicia y se recupera.
+tr:has-text("Buenas noches") || Lo que hace solo || Las escenas, los horarios y las vacaciones también quedan apuntados.
+tr:has-text("app de voz") || Quién lo mandó || Desde la web, la app de voz, Telegram, su hora o un tablero.
+
+# wifi | Las redes WiFi
+.ip-bar || Cómo está ahora || La red a la que está conectado, su IP y la señal.
+.red-card >> nth=0 || Una red guardada || Caben 5. En verde, la que está usando. La estrella es la preferida.
+.red-card >> nth=1 >> button >> nth=0 || Hacerla preferida || La que se prueba primero.
+.red-card >> nth=1 >> button >> nth=1 || Borrar || Quita esa red de la lista.
+button:has-text("ESCANEAR") || Escanear || Busca las redes que hay cerca. Toca una y se escribe sola abajo.
+[name=pass] || Contraseña || La del WiFi, no la del Watchdog.
+button:has-text("GUARDAR RED") || Guardar || Se conecta en unos segundos. Asegúrate de que la contraseña está bien.
+
+# config1 | Config, la primera parte
+a:has-text("Descargar") || Copia de seguridad || Descarga un fichero con todo. Hazlo antes de actualizar. Lleva tus contraseñas: no lo subas a GitHub.
+form[action="/importNVS"] || Recuperar la copia || Eliges el fichero y pulsas Importar. Se cambia todo por lo que haya en él, y se reinicia.
+[name=ssid] || WiFi por defecto || La red de casa. Para tener varias, usa la pantalla WiFi.
+[name=ip] || Su IP || La dirección donde abres esta web. Tiene que estar libre y no cambiar.
+[name=gw] || Gateway || La IP de tu router.
+[name=sn] || Máscara || Déjala como está.
+[name=dns] || DNS || Sirve para encontrar internet, que hace falta para la hora y para Telegram. Déjalo como está.
+[name=intervalo] || Cada cuánto mira || Los segundos entre una ronda de comprobaciones y la siguiente. 30 va bien.
+[name=webpass] || Contraseña de esta web || Cambia la de fábrica. El usuario es siempre admin.
+
+# config2 | Config, la segunda parte
+label:has([name=tgon]) || Avisos por Telegram || Te escribe cuando reinicia algo, cuando vuelve y cuando no hay manera.
+[name=tgtoken] || Token del bot || Lo da BotFather, en Telegram. Una vez guardado no se vuelve a enseñar.
+[name=tgchat] || Chat ID || El número de tu chat. Solo a ese le escribe y solo a ese obedece.
+label:has([name=tgmando]) || Mandar por Telegram || Para que haga caso a lo que tú le escribas al bot.
+label:has([name=vozon]) || App de voz || Para la app del móvil. Sin marcar, la app no puede mandar nada.
+[name=vozpuerto] || El puerto || 8250. No lo cambies si no hace falta.
+#papel || Principal o de reserva || En el Watchdog de siempre, «El principal». La otra opción es solo para la segunda placa.
+#prin || Datos del principal || Solo en el de reserva: a quién tiene que copiar y con qué contraseña.
+button:has-text("GUARDAR Y") || Guardar y reiniciar || Tarda medio minuto en volver. Los enchufes no se tocan.
+button:has-text("prueba") || Telegram de prueba || Guarda primero y luego pulsa aquí. Te tiene que llegar un mensaje.
+
+# actualizar | Poner una versión nueva
+p:has(#v) || La versión que tienes || Compruébala antes y después.
+#f || El fichero || Tiene que acabar en watchdog32.ino.bin.
+#b || Actualizar || Sube el programa y se reinicia. No cierres la página.
+#m || Cómo va || Aquí sale el tanto por ciento y si ha ido bien. Si algo falla, sigue el programa de antes.
+
+# apphablar | La app: hablar
+#nH || Hablar || La pantalla de la voz.
+#nB || Botones || Para encender y apagar con el dedo.
+#micro || El micrófono || Toca, habla y calla. Se manda sola.
+#frase || Lo que ha oído || Si no es lo que has dicho, repítelo o escríbelo abajo.
+#res || La respuesta || Qué ha hecho, y si el enchufe lo ha confirmado.
+#ult || Las últimas frases || Tócala para repetirla sin hablar.
+#fe || Escribir || Por si hay ruido o no quieres hablar.
+#sal || Salir || Cierra la app del todo.
+
+# appbotones | La app: los botones
+#bus || Buscar || Por nombre o por número.
+#otra || Mirar otra vez || Vuelve a preguntar cómo está todo.
+#tabs || Los tableros || Cada uno con sus 36. Desliza con el dedo para ver los hechos a mano y las escenas.
+.b >> nth=0 || Un botón || Su número, su nombre y cómo está.
+.b >> nth=4 || Uno que se vigila || Para apagarlo te pide un segundo toque, por si ha sido sin querer.

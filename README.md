@@ -19,6 +19,9 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v4.4:** la 📖 Ayuda, rehecha y mucho más larga: 37 temas, con las pantallas de ejemplo numeradas (21), dibujos animados, ejemplos paso a paso, todos los mensajes explicados y 🔊 lectura en voz alta (la voz del navegador). Los números de botón, separados y en ámbar. Las páginas ya no se quedan con el diseño de la versión anterior. «👁️ Qué se vigila» ya no se sale del cuadro en ventanas medianas. Sin el aviso «volatile» al compilar.
+Las pantallas de la ayuda son `paginas/capturas/pantallas.html`, y lo que se explica de cada una, `paginas/capturas/pasos.txt`; `paginas/comprimir.py` las junta.
+
 **v4.3:** 🎛️ **Los 36 botones de cada tablero** en Escenas y en Vacaciones, por tableros, con su número y buscador (los que no se pueden usar dicen por qué). 🏖️ Vacaciones: hasta 60 luces, hasta 4 tramos al día en cada una y duración en días desde hoy. 🎬 Escenas de hasta 40 cosas. 🎤 «Botón 33» encuentra el que ocupa ese sitio del tablero aunque su nombre no lleve el número, y «vacaciones diez días». La app de voz (1.4) puede pedir los botones con su estado y encenderlos o apagarlos uno a uno, por el mismo puerto y con la misma firma.
 
 **v4.2:** 📖 La ayuda de la voz, completa y en cuatro apartados: qué se puede decir, cómo poner la app, qué puertos abrir en el router para los dos Watchdog y qué mirar si falla. La casilla del Panel y ⚙️ Config llevan al suyo.

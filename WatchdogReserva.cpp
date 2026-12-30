@@ -56,7 +56,9 @@ void cargarReserva() {
   cfgPrinClave = p.getString("clave", "");
   huella       = p.getULong("huella", 0);
   p.end();
-  mando = pedirMando = recopiar = false;
+  mando = false;
+  pedirMando = false;
+  recopiar = false;
   seguidas = cambios = 0;
   contactoHora = vista = 0;
   contactoMs = ultima = falta = tCambio = 0;
