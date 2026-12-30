@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v3.6"
+#define VERSION_WD      "v3.7"
 #define FECHA_WD        "30/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -218,6 +218,7 @@ extern uint32_t        totalMiradas[MAX_DISPOSITIVOS], totalOK[MAX_DISPOSITIVOS]
 extern uint8_t         confirmado[MAX_DISPOSITIVOS];        // 0 sin datos, 1 el enchufe confirma, 2 no confirma
 extern uint8_t         reenviosOn[MAX_DISPOSITIVOS];
 extern volatile bool   pedirReinicio[MAX_DISPOSITIVOS];     // botón «Reiniciar» de la web
+extern const char*     reinicioDe[MAX_DISPOSITIVOS];        // quién lo pide (nullptr = desde la web)
 extern unsigned long   pausaDesde[MAX_DISPOSITIVOS], pausaMs[MAX_DISPOSITIVOS];   // pausa de un aparato
 extern unsigned long   pausaTodoDesde, pausaTodoMs;                               // pausa de todos
 extern uint16_t        reiniciosTotales[MAX_DISPOSITIVOS];  // de siempre (se guarda en la flash)
@@ -235,6 +236,7 @@ extern volatile bool   otaEnCurso;                          // grabando programa
 // Avisos por Telegram (opcional)
 extern String          cfgTgToken, cfgTgChat;
 extern bool            cfgTgActivo;
+extern bool            cfgTgMando;                          // 📱 hacer caso a lo que se le escribe al bot
 
 // Configuración global
 extern String          cfgSSID;
@@ -409,6 +411,18 @@ void   ponerPausa(int i, int minutos);                     // 0 la quita, -1 has
 String horarioJSON(const BotonWeb& b);
 String avisoHorario(const BotonWeb& b, bool on);
 String duracion(int minutos);
+String claveBoton(const BotonWeb& b);                      // "0:15": el enchufe que mueve
+bool   seSabeComoQueda(const BotonWeb& b);                 // false = un solo código, que cambia
+bool   todoEnPausa();
+// 📱 Mandar desde Telegram (WatchdogOrdenes.cpp)
+extern const char* mandoEstado;
+void     iniciarOrdenes();
+void     atenderOrdenes();                                 // en loop()
+uint32_t mirarOrdenes();                                   // en la tarea «avisos»
+void     cerrarOrdenes();
+String   cumplirOrden(const String& texto);
+String   leerMensaje(const char* json, size_t n, uint32_t ya, int64_t& id);
+const char* certificadosTelegram();
 // 🩺 Revisión médica y parte diario (WatchdogSalud.cpp)
 extern bool parteActivo;
 extern int  parteHora;

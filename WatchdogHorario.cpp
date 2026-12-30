@@ -56,6 +56,9 @@ static bool sePuede(const BotonWeb& b) {
          (b.rfon && b.rfoff && b.rfon != b.rfoff) || (b.tipo == BOTON_RF && b.id);
 }
 
+bool   seSabeComoQueda(const BotonWeb& b) { return sePuede(b); }
+String claveBoton(const BotonWeb& b) { uint8_t cl; uint32_t cod; claveDe(b, cl, cod); return String(cl) + ":" + String(cod); }
+
 static int botonDeClave(uint8_t cl, uint32_t cod) {
   for (int n = 0; n < numBotones; n++) {
     uint8_t c; uint32_t k;
@@ -163,7 +166,7 @@ static int toca(const Horario& h, uint32_t ya) {
   return dentro ? on : h.modo & H_RESTO_LIBRE ? -1 : !on;
 }
 
-static bool todoEnPausa() { return pausaTodoMs && millis() - pausaTodoDesde < pausaTodoMs; }
+bool todoEnPausa() { return pausaTodoMs && millis() - pausaTodoDesde < pausaTodoMs; }
 
 // El aparato vigilado que cuelga de ese botón (-1 = ninguno)
 static int vigiladoDe(const BotonWeb& b) {

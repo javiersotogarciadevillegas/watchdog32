@@ -40,6 +40,7 @@ uint32_t       totalMiradas[MAX_DISPOSITIVOS], totalOK[MAX_DISPOSITIVOS];
 uint8_t        confirmado[MAX_DISPOSITIVOS];
 uint8_t        reenviosOn[MAX_DISPOSITIVOS];
 volatile bool  pedirReinicio[MAX_DISPOSITIVOS];
+const char*    reinicioDe[MAX_DISPOSITIVOS];
 unsigned long  pausaDesde[MAX_DISPOSITIVOS], pausaMs[MAX_DISPOSITIVOS];
 unsigned long  pausaTodoDesde = 0, pausaTodoMs = 0;
 uint16_t       reiniciosTotales[MAX_DISPOSITIVOS];
@@ -366,7 +367,8 @@ static void atenderPeticiones() {
     reiniciosSeguidos[i] = 0;
     xSemaphoreGive(watchdogMutex);
     estabaVivo[i] = d.ip.length() && WiFi.status() == WL_CONNECTED && pingICMP(d.ip, 2);
-    actuarSobreDispositivo(i, "pedido desde la web");
+    actuarSobreDispositivo(i, reinicioDe[i] ? reinicioDe[i] : "pedido desde la web");
+    reinicioDe[i] = nullptr;
   }
 }
 
@@ -553,6 +555,7 @@ void loop() {
   atenderSincro();
   atenderHorarios();
   atenderParte();
+  atenderOrdenes();
 #if CON_OTA_ARDUINO
   ArduinoOTA.handle();
 #endif

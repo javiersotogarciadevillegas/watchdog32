@@ -16,6 +16,7 @@ void cargarConfigNVS() {
   cfgTgToken   = prefs.getString("tgtoken", "");
   cfgTgChat    = prefs.getString("tgchat", "");
   cfgTgActivo  = prefs.getBool("tgon", false);
+  cfgTgMando   = prefs.getBool("tgmando", false);
   prefs.end();
 
   Serial.println("✅ Config global NVS: SSID=" + cfgSSID + " IP=" + cfgIP);
@@ -35,6 +36,7 @@ void guardarConfigNVS() {
   prefs.putString("tgtoken", cfgTgToken);
   prefs.putString("tgchat", cfgTgChat);
   prefs.putBool("tgon", cfgTgActivo);
+  prefs.putBool("tgmando", cfgTgMando);
   ok &= prefs.putString("webpass",   cfgWebPass)    > 0;
   ok &= prefs.putString("ip",        cfgIP)         > 0;
   ok &= prefs.putString("gw",        cfgGW)         > 0;

@@ -89,6 +89,8 @@ MrY=
 -----END CERTIFICATE-----
 )pem";
 
+const char* certificadosTelegram() { return CERTIFICADOS; }
+
 bool enviarTelegram(const String& texto, String& error) {
   if (cfgTgToken.length() < 20 || cfgTgChat.length() < 3) { error = "faltan el token o el Chat ID"; return false; }
   if (WiFi.status() != WL_CONNECTED) { error = "sin WiFi"; return false; }
@@ -110,8 +112,11 @@ bool enviarTelegram(const String& texto, String& error) {
 
 static void tareaAvisos(void*) {
   char* txt;
+  uint32_t espera = 0;
   for (;;) {
-    if (xQueueReceive(cola, &txt, portMAX_DELAY) != pdTRUE) continue;
+    // Mientras no hay nada que mandar, mira si le han escrito
+    if (xQueueReceive(cola, &txt, pdMS_TO_TICKS(espera)) != pdTRUE) { espera = mirarOrdenes(); continue; }
+    cerrarOrdenes();                               // dos conexiones cifradas a la vez gastan mucha memoria
     // Sin internet se guarda y se reintenta durante unos 30 min
     String error;
     for (int i = 0; i < 60 && !enviarTelegram(txt, error); i++) {
@@ -120,11 +125,13 @@ static void tareaAvisos(void*) {
       vTaskDelay(pdMS_TO_TICKS(30000));
     }
     free(txt);
+    espera = 0;
   }
 }
 
 void iniciarAvisos() {
   cola = xQueueCreate(8, sizeof(char*));
+  iniciarOrdenes();
   if (cola) xTaskCreatePinnedToCore(tareaAvisos, "avisos", 10240, NULL, 1, NULL, 0);
 }
 

@@ -320,7 +320,9 @@ void handleConfiguracion() {
   html += "<label class='chk'><input type='checkbox' name='tgon' value='1'" + String(cfgTgActivo ? " checked" : "") + "><span>Avisarme cuando reinicie algo, cuando vuelva a funcionar o cuando no haya manera</span></label>";
   html += "<label>Token del bot<input class='cfg' type='password' name='tgtoken' autocomplete='off' placeholder='" + String(cfgTgToken.length() ? "(guardado, sin cambios)" : "123456789:ABC...") + "'></label>";
   html += "<label>Chat ID<input class='cfg' type='text' name='tgchat' value='" + htmlEscape(cfgTgChat) + "'></label>";
-  html += "<small>Puedes usar el mismo bot que en las cámaras.</small>";
+  html += "<label class='chk'><input type='checkbox' name='tgmando' value='1'" + String(cfgTgMando ? " checked" : "") + "><span>📱 Hacer caso a lo que yo le escriba al bot («apaga salón», «estado»...). Solo obedece a tu Chat ID</span></label>";
+  if (cfgTgMando) html += "<p style='color:#94a3b8;margin:8px 0'>Mandar por Telegram: " + htmlEscape(mandoEstado) + "</p>";
+  html += "<small>Para los avisos puedes usar el mismo bot que en las cámaras. <a href='/ayuda#telegram' style='color:#38bdf8'>Cómo se manda por Telegram</a></small>";
 
   html += "<br><br><button type='submit' class='btn btn-green' style='width:100%'>💾 GUARDAR Y REINICIAR</button>";
   html += "</form></div>";
@@ -347,6 +349,7 @@ void handleGuardarConfig() {
   if (tmp.fromString(server.arg("dns"))) cfgDNS = server.arg("dns");
   if (server.hasArg("intervalo")) cfgIntervalo = constrain((int)server.arg("intervalo").toInt(), 5, 300);
   cfgTgActivo = server.hasArg("tgon");
+  cfgTgMando  = server.hasArg("tgmando");
   if (server.arg("tgtoken").length() > 0) cfgTgToken = limpiarTexto(server.arg("tgtoken"));
   if (server.hasArg("tgchat")) cfgTgChat = limpiarTexto(server.arg("tgchat"));
   guardarConfigNVS();
@@ -610,7 +613,7 @@ void handleApiSalud() {
   if (!checkAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
   empezarJSON();
-  String j = "{\"hoy\":\"" + saludDesde(false) + "\",\"ayer\":\"" + saludDesde(true) + "\",\"parte\":" + String(parteActivo ? "true" : "false") + ",\"hora\":" + String(parteHora) +
+  String j = "{\"hoy\":\"" + saludDesde(false) + "\",\"ayer\":\"" + saludDesde(true) + "\",\"mem\":[" + String(ESP.getFreeHeap() / 1024) + "," + String(ESP.getMinFreeHeap() / 1024) + "],\"up\":\"" + formatUptime(millis()) + "\",\"parte\":" + String(parteActivo ? "true" : "false") + ",\"hora\":" + String(parteHora) +
              ",\"tg\":" + String(cfgTgToken.length() >= 20 && cfgTgChat.length() >= 3 ? "true" : "false") + ",\"txt\":\"" + jsonLineas(parteTexto(false)) + "\",\"aps\":[";
   bool primero = true;
   for (int k = 0; k < MAX_ORDEN; k++) {
@@ -838,6 +841,7 @@ void handleExportNVS() {
   json += "    \"perif\": \""    + perifTexto() + "\",\n";
   json += "    \"tableros\": \"" + jsonEscape(tablerosTexto()) + "\",\n";
   json += "    \"tgactivo\": "   + String(cfgTgActivo ? "true" : "false") + ",\n";
+  json += "    \"tgmando\": "    + String(cfgTgMando ? "true" : "false") + ",\n";
   json += "    \"tgtoken\": \""  + jsonEscape(cfgTgToken) + "\",\n";
   json += "    \"tgchat\": \""   + jsonEscape(cfgTgChat) + "\",\n";
   json += "    \"intervalo\": "  + String(cfgIntervalo) + "\n";
@@ -992,6 +996,7 @@ bool aplicarImportJSON(const String& json) {
   if (jsonStr(cfg, "dns", v) && tmp.fromString(v))  cfgDNS = v;
   bool tg;
   if (jsonBool(cfg, "tgactivo", tg)) cfgTgActivo = tg;
+  if (jsonBool(cfg, "tgmando", tg)) cfgTgMando = tg;
   if (jsonBool(cfg, "porip", tg)) ordenPorIP = tg;
   if (jsonStr(cfg, "titulos", v)) ponerTitulos(v);
   if (jsonStr(cfg, "orden", v) && ponerOrden(ordenAlDia(v))) guardarOrdenNVS();
@@ -1093,7 +1098,7 @@ void handleImportNVS() {
       importBuffer = "";
       return;
     }
-    importBuffer.concat((const char*)upload.buf, upload.currentSize);
+    if (!importBuffer.concat((const char*)upload.buf, upload.currentSize)) { importDemasiadoGrande = true; importBuffer = ""; }   // sin memoria: mejor nada que a medias
   }
 }
 
