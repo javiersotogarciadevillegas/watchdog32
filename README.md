@@ -19,6 +19,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v4.3:** 🎛️ **Los 36 botones de cada tablero** en Escenas y en Vacaciones, por tableros, con su número y buscador (los que no se pueden usar dicen por qué). 🏖️ Vacaciones: hasta 60 luces, hasta 4 tramos al día en cada una y duración en días desde hoy. 🎬 Escenas de hasta 40 cosas. 🎤 «Botón 33» encuentra el que ocupa ese sitio del tablero aunque su nombre no lleve el número, y «vacaciones diez días». La app de voz (1.4) puede pedir los botones con su estado y encenderlos o apagarlos uno a uno, por el mismo puerto y con la misma firma.
+
 **v4.2:** 📖 La ayuda de la voz, completa y en cuatro apartados: qué se puede decir, cómo poner la app, qué puertos abrir en el router para los dos Watchdog y qué mirar si falla. La casilla del Panel y ⚙️ Config llevan al suyo.
 
 **v4.1:** 🎤 **Mandar con la voz** (`WatchdogVoz.cpp`): la app Watchdog Voz del móvil (repositorio `apps-android`) manda frases como «apaga el botón 15» a un puerto aparte (8250), que se puede abrir en el router para usarla fuera. Por ese puerto no entra nada más, y cada orden va firmada y vale una sola vez. Se activa en ⚙️ Config. En el Panel hay una casilla para escribir o dictar la orden (Windows + H). Ahora también se entienden «botón 15» y los números dichos con letras, por la app, el Panel y Telegram.

@@ -8,7 +8,8 @@
 // para que la web siga contestando mientras tanto.
 // ============================================================
 #define MAX_ESCENAS   10
-#define MAX_ACCIONES  15
+#define MAX_ACCIONES  40
+#define MAX_TEXTO     3900         // lo que cabe guardado, entre todas
 #define TARDE_MIN     5            // si a su hora el Watchdog estaba apagado, no se hace después
 
 struct Escena {
@@ -16,7 +17,7 @@ struct Escena {
   int16_t  hora;                   // minuto del día (-1 = solo a mano)
   uint8_t  dias;                   // bit 0 = lunes
   uint8_t  n;
-  struct { uint8_t cl; uint32_t cod; bool on; } a[MAX_ACCIONES];
+  struct { uint32_t cod; uint8_t cl; bool on; } a[MAX_ACCIONES];
   uint32_t hecha;                  // cuándo se hizo por última vez a su hora
 };
 static Escena escenas[MAX_ESCENAS];
@@ -46,6 +47,7 @@ String escenasTexto() {
 
 static String leer(const String& texto, Escena* l, int& n) {
   n = 0;
+  if (texto.length() > MAX_TEXTO) return "Son demasiadas cosas entre todas las escenas: quita alguna";
   int ini = 0;
   while (ini < (int)texto.length()) {
     int fin = texto.indexOf(';', ini);
@@ -214,21 +216,30 @@ void escenasJSON(void (*manda)(String&, bool)) {
     j += "]}";
     manda(j, false);
   }
-  j += "],\"b\":[";
-  bool primero = true;
-  for (int n = 0; n < numBotones; n++) {
-    const BotonWeb& b = botones[n];
-    if (!seSabeComoQueda(b) || deFabrica(b)) continue;
-    String k = claveBoton(b);
-    bool visto = false;
-    for (int q = 0; q < n && !visto; q++) visto = seSabeComoQueda(botones[q]) && !deFabrica(botones[q]) && claveBoton(botones[q]) == k;
-    if (visto) continue;
-    bool vig = false;
-    for (int q = 0; q < MAX_DISPOSITIVOS && !vig; q++) vig = esSuEnchufe(b, dispositivos[q]) && dispositivos[q].activo;
-    j += String(primero ? "" : ",") + "[\"" + k + "\",\"" + jsonEscape(b.nombre) + "\"," + (vig ? "1" : "0") + "]";
-    primero = false;
-    manda(j, false);
-  }
-  j += "]}";
+  j += "],";
+  botonesParaElegir(j, manda);
+  j += "}";
   manda(j, true);
 }
+
+// Todos los botones, para elegir en 🎬 Escenas y en 🏖️ Vacaciones:
+//   "tabs":[[tablero leído, nombre]],"b":[[clave, nombre, nº en el tablero, tablero, qué pasa]]
+//   qué pasa: 1 = un solo código, 2 = enchufe de un aparato con IP, 3 = y además se vigila
+void botonesParaElegir(String& j, void (*manda)(String&, bool)) {
+  j += "\"tabs\":[";
+  bool primero = true;
+  for (int s = 0; s < MAX_LEIDOS; s++) if (leidos[s].ip.length()) {
+    j += String(primero ? "" : ",") + "[" + String(s) + ",\"" + jsonEscape(nombreLeido(s)) + "\"]";
+    primero = false;
+  }
+  j += "],\"b\":[";
+  for (int n = 0; n < numBotones; n++) {
+    const BotonWeb& b = botones[n];
+    int pasa = seSabeComoQueda(b) ? 0 : 1;
+    for (int q = 0; q < MAX_DISPOSITIVOS && pasa != 3; q++) if (esSuEnchufe(b, dispositivos[q])) pasa = dispositivos[q].activo ? 3 : 2;
+    j += String(n ? "," : "") + "[\"" + claveBoton(b) + "\",\"" + jsonEscape(b.nombre) + "\"," + String(b.tab) + "," + String(b.nt) + "," + String(pasa) + "]";
+    if (manda) manda(j, false);
+  }
+  j += "]";
+}
+String nombreLeido(int s) { int t = tableroDe(s); return t >= 0 ? tableros[t].nombre : "Tablero " + leidos[s].ip; }

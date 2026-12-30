@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v4.2"
+#define VERSION_WD      "v4.3"
 #define FECHA_WD        "30/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -444,6 +444,8 @@ String hacerEscena(int i, const char* origen, bool telegram);
 String escenasPanel();
 String escenaAcabada();                                    // "" = todavía se está haciendo
 void   escenasJSON(void (*manda)(String&, bool));
+void   botonesParaElegir(String& j, void (*manda)(String&, bool));   // todos, con su tablero
+String nombreLeido(int s);
 // 🏖️ Modo vacaciones (WatchdogVacaciones.cpp)
 void   cargarVacaciones();
 void   atenderVacaciones();                                // en loop()
@@ -451,9 +453,10 @@ bool   vacacionesActivas();
 bool   deVacaciones(const String& clave);
 String vacacionesTexto();
 void   ponerVacaciones(const String& texto);
-String activarVacaciones(bool on);
+String activarVacaciones(bool on, int dias = 0);
+String vacacionesHasta();                                  // «hasta el 10/01/2027», o vacío
 String cambiarVacaciones(const String& v);
-String vacacionesJSON();
+String vacacionesJSON(void (*manda)(String&, bool) = nullptr);
 // 📱 Mandar desde Telegram (WatchdogOrdenes.cpp)
 extern const char* mandoEstado;
 void     iniciarOrdenes();

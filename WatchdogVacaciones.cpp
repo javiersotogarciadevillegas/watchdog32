@@ -5,22 +5,26 @@
 // ============================================================
 // 🏖️ MODO VACACIONES
 // Enciende y apaga las luces elegidas como si hubiera gente: cada una a su hora, movida
-// unos minutos distintos cada día, y algún día suelto no se enciende.
+// unos minutos distintos cada día, y algún día suelto no se enciende. Cada luz puede tener
+// varios tramos en el mismo día (por la mañana y por la noche, por ejemplo).
 // Las horas salen de una cuenta (semilla + luz + día), no de tirar el dado cada vez: si el
 // Watchdog se reinicia a media tarde, sigue con las mismas horas de hoy.
 // ============================================================
-#define MAX_LUCES_VACA 12
+#define MAX_LUCES_VACA 60
+#define MAX_TRAMOS     4
+#define MAX_DIAS_VACA  365
 
 struct LuzVaca {
   uint8_t  cl;
   uint32_t cod;
-  uint16_t de, a;                  // minutos del día
+  uint8_t  n;                      // tramos
+  struct { uint16_t de, a; } t[MAX_TRAMOS];   // minutos del día
   int8_t   hecho;                  // lo último que se ha mandado (-1 = nada todavía)
   uint8_t  fallos, repetir;
   unsigned long intento;
 };
 
-static LuzVaca  luz[MAX_LUCES_VACA];
+static LuzVaca  luz[MAX_LUCES_VACA], borrador[MAX_LUCES_VACA];   // en el borrador se lee antes de cambiar nada
 static int      numLuz = 0, mueve = 20;
 static bool     activo = false;
 static uint32_t semilla = 0, hasta = 0;          // hasta = 0: hasta que se quite
@@ -43,13 +47,13 @@ static uint32_t azarFijo(const LuzVaca& l, uint32_t dia, uint32_t que) {
   return h;
 }
 
-// Las horas de ese día, en minutos desde sus 00:00 (la de apagar puede pasar de 1440). false = ese día no
-static bool horasDe(const LuzVaca& l, uint32_t dia, int& on, int& off) {
-  int v = 2 * mueve + 1;
-  on  = max(0, l.de + (int)(azarFijo(l, dia, 1) % v) - mueve);
-  off = l.a + (l.a <= l.de ? 1440 : 0) + (int)(azarFijo(l, dia, 2) % v) - mueve;
+// Las horas de un tramo ese día, en minutos desde sus 00:00 (la de apagar puede pasar de 1440). false = ese día no
+static bool horasDe(const LuzVaca& l, int k, uint32_t dia, int& on, int& off) {
+  int v = 2 * mueve + 1, de = l.t[k].de, a = l.t[k].a;
+  on  = max(0, de + (int)(azarFijo(l, dia, 1 + 10 * k) % v) - mueve);
+  off = a + (a <= de ? 1440 : 0) + (int)(azarFijo(l, dia, 2 + 10 * k) % v) - mueve;
   if (off < on + 5) off = on + 5;
-  return azarFijo(l, dia, 3) % 7 != 0;
+  return azarFijo(l, dia, 3 + 10 * k) % 7 != 0;
 }
 
 static void hoyEs(uint32_t ya, uint32_t& dia, int& m) {
@@ -64,16 +68,23 @@ static uint32_t ayerDe(uint32_t ya) { uint32_t d; int m; hoyEs(ya, d, m); uint32
 static bool tocaLuz(const LuzVaca& l, uint32_t ya) {
   uint32_t dia; int m, on, off;
   hoyEs(ya, dia, m);
-  if (horasDe(l, dia, on, off) && m >= on && m < off) return true;
-  return horasDe(l, ayerDe(ya), on, off) && m + 1440 < off;      // la de ayer que pasa de medianoche
+  uint32_t ayer = ayerDe(ya);
+  for (int k = 0; k < l.n; k++) {
+    if (horasDe(l, k, dia, on, off) && m >= on && m < off) return true;
+    if (horasDe(l, k, ayer, on, off) && m + 1440 < off) return true;     // la de ayer que pasa de medianoche
+  }
+  return false;
 }
 
 static int botonDe(const LuzVaca& l) { return botonDeClave(String(l.cl) + ":" + String(l.cod)); }
 
-// ── Texto: "activo,mueve,semilla,hasta;cl:cod:de:a;..." (para guardar y para la copia) ──
+// ── Texto: "activo,mueve,semilla,hasta;cl:cod:de:a:de:a;..." (para guardar y para la copia) ──
 String vacacionesTexto() {
   String t = String(activo ? 1 : 0) + "," + String(mueve) + "," + String(semilla) + "," + String(hasta);
-  for (int i = 0; i < numLuz; i++) t += ";" + String(luz[i].cl) + ":" + String(luz[i].cod) + ":" + String(luz[i].de) + ":" + String(luz[i].a);
+  for (int i = 0; i < numLuz; i++) {
+    t += ";" + String(luz[i].cl) + ":" + String(luz[i].cod);
+    for (int k = 0; k < luz[i].n; k++) t += ":" + String(luz[i].t[k].de) + ":" + String(luz[i].t[k].a);
+  }
   return t;
 }
 
@@ -92,12 +103,22 @@ static bool leer(const String& texto, LuzVaca* l, int& n, unsigned long* cab) {
   while (fin >= 0) {
     int ini = fin + 1;
     fin = texto.indexOf(';', ini);
+    String t = texto.substring(ini, fin < 0 ? texto.length() : fin);
     unsigned long cl, cod, de, a;
-    if (sscanf(texto.substring(ini, fin < 0 ? texto.length() : fin).c_str(), "%lu:%lu:%lu:%lu", &cl, &cod, &de, &a) != 4 || cl > 3 || !cod || de >= 1440 || a >= 1440 || de == a) return false;
+    int va = 0, mas;
+    if (sscanf(t.c_str(), "%lu:%lu%n", &cl, &cod, &va) != 2 || cl > 3 || !cod) return false;
     for (int k = 0; k < n; k++) if (l[k].cl == cl && l[k].cod == cod) return false;
     if (n >= MAX_LUCES_VACA) return false;
-    l[n] = LuzVaca();
-    l[n].cl = cl; l[n].cod = cod; l[n].de = de; l[n].a = a; l[n++].hecho = -1;
+    LuzVaca& x = l[n];
+    x = LuzVaca();
+    x.cl = cl; x.cod = cod; x.hecho = -1;
+    while (va < (int)t.length()) {
+      if (x.n >= MAX_TRAMOS || sscanf(t.c_str() + va, ":%lu:%lu%n", &de, &a, &mas) != 2 || de >= 1440 || a >= 1440 || de == a) return false;
+      x.t[x.n].de = de; x.t[x.n++].a = a;
+      va += mas;
+    }
+    if (!x.n) return false;
+    n++;
   }
   return true;
 }
@@ -108,7 +129,8 @@ static void poner(const LuzVaca* l, int n, const unsigned long* cab) {
 }
 
 void ponerVacaciones(const String& texto) {       // de la copia de seguridad
-  LuzVaca l[MAX_LUCES_VACA]; int n; unsigned long cab[4] = {0, 20, 0, 0};
+  LuzVaca* l = borrador;
+  int n; unsigned long cab[4] = {0, 20, 0, 0};
   if (!leer(texto, l, n, cab)) { n = 0; cab[0] = 0; cab[1] = 20; cab[2] = cab[3] = 0; }
   poner(l, n, cab);
   guardar();
@@ -120,7 +142,8 @@ void cargarVacaciones() {
   if (!p.begin("wdestado", true)) return;
   String t = p.getString("vaca", "");
   p.end();
-  LuzVaca l[MAX_LUCES_VACA]; int n; unsigned long cab[4];
+  int n; unsigned long cab[4];
+  LuzVaca* l = borrador;
   if (t.length() && leer(t, l, n, cab)) poner(l, n, cab);
 }
 
@@ -142,8 +165,33 @@ static void acabar(const char* por) {
   for (int i = 0; i < numLuz; i++) soltar(luz[i]);
 }
 
-String activarVacaciones(bool on) {
-  if (on == activo && !(on && !enMarcha())) return "";
+// La mañana siguiente a la última noche, a las 6. dias = 1: solo esta noche
+static uint32_t finEn(int dias) {
+  time_t t = horaYa();
+  struct tm tm;
+  localtime_r(&t, &tm);
+  tm.tm_mday += dias; tm.tm_hour = 6; tm.tm_min = tm.tm_sec = 0; tm.tm_isdst = -1;
+  return mktime(&tm);
+}
+static String fechaFin() {                        // el último día, «2027-01-10»
+  if (!hasta) return "";
+  time_t t = hasta - 86400UL;
+  struct tm tm;
+  localtime_r(&t, &tm);
+  char b[12];
+  strftime(b, sizeof(b), "%Y-%m-%d", &tm);
+  return b;
+}
+String vacacionesHasta() { String d = fechaFin(); return d.length() ? "hasta el " + d.substring(8) + "/" + d.substring(5, 7) + "/" + d.substring(0, 4) : String(); }
+
+// dias = 0: hasta la fecha que ya estuviera puesta, o hasta que se quite
+String activarVacaciones(bool on, int dias) {
+  if (on && dias) {
+    if (dias < 0 || dias > MAX_DIAS_VACA) return "Pon entre 1 y " + String(MAX_DIAS_VACA) + " días";
+    if (!horaYa()) return "Todavía no sé qué día es. Prueba en un minuto";
+    if (numLuz) hasta = finEn(dias);
+  }
+  if (on == activo && !(on && !enMarcha())) return dias && !guardar() ? "No se ha podido guardar en la memoria" : "";
   if (on && !numLuz) return "Primero elige las luces en 🏖️ Vacaciones";
   if (on) {
     if (hasta && horaYa() >= hasta) hasta = 0;    // la fecha de otras vacaciones
@@ -155,14 +203,19 @@ String activarVacaciones(bool on) {
   return guardar() ? "" : "No se ha podido guardar en la memoria";
 }
 
-// Desde la web: v = "activo,mueve,último día (2027-01-10 o vacío);cl:cod:de:a;..."
+// Desde la web: v = "activo,mueve,último día (2027-01-10), +10 (diez días) o vacío;cl:cod:de:a:de:a;..."
 String cambiarVacaciones(const String& v) {
   int p1 = v.indexOf(','), p2 = v.indexOf(',', p1 + 1), fin = v.indexOf(';');
   if (fin < 0) fin = v.length();
   if (p1 < 0 || p2 < 0 || p2 > fin) return "Datos no válidos";
   String dia = v.substring(p2 + 1, fin);
   uint32_t h = 0;
-  if (dia.length()) {
+  if (dia.startsWith("+")) {
+    int n = dia.substring(1).toInt();
+    if (n < 1 || n > MAX_DIAS_VACA) return "Pon entre 1 y " + String(MAX_DIAS_VACA) + " días";
+    if (!horaYa()) return "El Watchdog todavía no sabe qué día es. Prueba en un minuto";
+    h = finEn(n);
+  } else if (dia.length()) {
     int a, m, d;
     if (sscanf(dia.c_str(), "%d-%d-%d", &a, &m, &d) != 3 || a < 2024 || a > 2099 || m < 1 || m > 12 || d < 1 || d > 31) return "Esa fecha no es válida";
     struct tm tm = {};
@@ -170,8 +223,9 @@ String cambiarVacaciones(const String& v) {
     h = mktime(&tm);
     if (horaYa() && h <= horaYa()) return "Ese día ya ha pasado";
   }
-  LuzVaca l[MAX_LUCES_VACA]; int n; unsigned long cab[4];
-  if (!leer(v.substring(0, p2) + ",0," + String(h) + v.substring(fin), l, n, cab)) return "Mira las horas: la de encender y la de apagar no pueden ser iguales, y caben " + String(MAX_LUCES_VACA) + " luces";
+  LuzVaca* l = borrador;
+  int n; unsigned long cab[4];
+  if (!leer(v.substring(0, p2) + ",0," + String(h) + v.substring(fin), l, n, cab)) return "Mira las horas: la de encender y la de apagar no pueden ser iguales. Caben " + String(MAX_LUCES_VACA) + " luces, con " + String(MAX_TRAMOS) + " tramos cada una";
   if (cab[0] && !n) return "Marca al menos una luz";
   for (int i = 0; i < n; i++) {
     int b = botonDe(l[i]);
@@ -222,30 +276,26 @@ void atenderVacaciones() {
 }
 
 // ── Para la página ───────────────────────────────────────────
-String vacacionesJSON() {
+String vacacionesJSON(void (*manda)(String&, bool)) {
   uint32_t ya = horaYa(), dia = 0;
   int m = 0;
   if (ya) hoyEs(ya, dia, m);
-  String d;
-  if (hasta) { time_t t = hasta - 86400UL; struct tm tm; localtime_r(&t, &tm); char b[12]; strftime(b, sizeof(b), "%Y-%m-%d", &tm); d = b; }
-  String j = "{\"act\":" + String(enMarcha() ? "true" : "false") + ",\"mueve\":" + String(mueve) + ",\"hasta\":\"" + d + "\",\"max\":" + String(MAX_LUCES_VACA) + ",\"hora\":" + String(ya ? "true" : "false") + ",\"l\":{";
-  for (int i = 0; i < numLuz; i++) {
-    int on = 0, off = 0;
-    bool si = ya && horasDe(luz[i], dia, on, off);
-    j += String(i ? "," : "") + "\"" + String(luz[i].cl) + ":" + String(luz[i].cod) + "\":[" + String(luz[i].de) + "," + String(luz[i].a) + "," + String(si ? on : -1) + "," + String(off % 1440) + "," + String(luz[i].hecho) + "," + String(luz[i].fallos) + "]";
+  String j = "{\"act\":" + String(enMarcha() ? "true" : "false") + ",\"mueve\":" + String(mueve) + ",\"hasta\":\"" + fechaFin() + "\",\"max\":" + String(MAX_LUCES_VACA) + ",\"maxT\":" + String(MAX_TRAMOS) + ",\"maxD\":" + String(MAX_DIAS_VACA);
+  j += ",\"quedan\":" + String(hasta > ya && ya ? (hasta - ya + 86399UL) / 86400UL : 0) + ",\"hora\":" + String(ya ? "true" : "false") + ",\"l\":{";
+  for (int i = 0; i < numLuz; i++) {              // clave: [cómo está, fallos, [[de, a, hoy de, hoy a], ...]]
+    const LuzVaca& l = luz[i];
+    j += String(i ? "," : "") + "\"" + String(l.cl) + ":" + String(l.cod) + "\":[" + String(l.hecho) + "," + String(l.fallos) + ",[";
+    for (int k = 0; k < l.n; k++) {
+      int on = 0, off = 0;
+      bool si = ya && horasDe(l, k, dia, on, off);
+      j += String(k ? "," : "") + "[" + String(l.t[k].de) + "," + String(l.t[k].a) + "," + String(si ? on : -1) + "," + String(off % 1440) + "]";
+    }
+    j += "]]";
+    if (manda) manda(j, false);
   }
-  j += "},\"b\":[";
-  bool primero = true;
-  for (int n = 0; n < numBotones; n++) {
-    const BotonWeb& b = botones[n];
-    if (!seSabeComoQueda(b) || deFabrica(b)) continue;
-    String k = claveBoton(b);
-    bool fuera = false;                           // repetido en otro tablero, o de algo que se vigila
-    for (int q = 0; q < n && !fuera; q++) fuera = seSabeComoQueda(botones[q]) && !deFabrica(botones[q]) && claveBoton(botones[q]) == k;
-    for (int q = 0; q < MAX_DISPOSITIVOS && !fuera; q++) fuera = esSuEnchufe(b, dispositivos[q]);
-    if (fuera) continue;
-    j += String(primero ? "" : ",") + "[\"" + k + "\",\"" + jsonEscape(b.nombre) + "\"]";
-    primero = false;
-  }
-  return j + "]}";
+  j += "},";
+  botonesParaElegir(j, manda);
+  j += "}";
+  if (manda) manda(j, true);
+  return j;
 }

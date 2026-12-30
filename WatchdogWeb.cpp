@@ -1654,7 +1654,7 @@ void iniciarServidorWeb() {
   server.on("/escenas",             HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_ESCENAS); });
   server.on("/api/escenas",         HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); empezarJSON(); escenasJSON([](String& j, bool fin) { mandarTrozo(j, fin); }); });
   server.on("/vacaciones",          HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_VACACIONES); });
-  server.on("/api/vacaciones",      HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", vacacionesJSON()); });
+  server.on("/api/vacaciones",      HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); empezarJSON(); vacacionesJSON([](String& j, bool fin) { mandarTrozo(j, fin); }); });
   server.on("/salud",               HTTP_GET,  []() { paginaFija(PAG_SALUD); });
   server.on("/api/salud",           HTTP_GET,  handleApiSalud);
   server.on("/api/botones",         HTTP_GET,  handleApiBotones);

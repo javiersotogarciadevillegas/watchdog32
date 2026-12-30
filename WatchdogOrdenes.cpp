@@ -235,6 +235,11 @@ static bool cual(const String& pide, Cosa& c, String& error, bool soloAparatos =
   const String cifras = conCifras(dicho), intento[] = {dicho, cifras, delante(delante(cifras, esBoton, "b"), esBe, "b"), delante(cifras, esBoton, "")};
   bool boton = intento[3] != cifras;
   for (int q = 0; q < 4 && !n; q++) {
+    if (q == 3 && boton && !soloAparatos && soloCifras(intento[3])) {   // el que ocupa ese sitio en un tablero, aunque no lleve el número en el nombre
+      int t = intento[3].toInt();
+      for (int vez = 0; vez < 2 && !n; vez++) for (int k = 0; k < numBotones; k++) if (t && botones[k].tab == t && deFabrica(botones[k]) == (vez == 1)) mete(aparatoDeBoton(botones[k]), k, false);
+      if (n) break;
+    }
     if (q && intento[q] == intento[q - 1]) continue;
     p = intento[q];
     bool numero = p.length() <= 3 && soloCifras(p) && !boton;
@@ -262,9 +267,10 @@ static bool cual(const String& pide, Cosa& c, String& error, bool soloAparatos =
   memcpy(duda.v, v, sizeof(v));
   for (int k = 0; k < duda.n; k++) {
     String nom = nombreDe(v[k]);
-    for (int q = 0; q < duda.n; q++) if (q != k && v[k].bot >= 0 && llano(nombreDe(v[q])) == llano(nom)) {   // se llaman igual: decir en qué se distinguen
+    for (int q = 0; q < duda.n; q++) if (q != k && v[k].bot >= 0 && v[q].bot >= 0 && llano(nombreDe(v[q])) == llano(nom)) {   // se llaman igual: decir en qué se distinguen
       const BotonWeb& b = botones[v[k].bot];
-      nom += idEsp(b) ? " (enchufe " + String(idEsp(b)) + ")" : esRF(b.tipo) ? String(" (radiofrecuencia)") : String(" (otro)");
+      if (b.tab && botones[v[q].bot].tab && b.nt != botones[v[q].bot].nt) nom += " (" + nombreLeido(b.nt) + ")";
+      else nom += idEsp(b) ? " (enchufe " + String(idEsp(b)) + ")" : esRF(b.tipo) ? String(" (radiofrecuencia)") : String(" (otro)");
       break;
     }
     error += "\n" + String(k + 1) + ". " + nom;
@@ -362,7 +368,7 @@ static String ayuda() {
          "• reinicia 101 (el final de su IP)\n"
          "• pausa 101 2 h / reanuda 101\n"
          "• pausa todo 1 h / reanuda todo\n"
-         "• vacaciones sí / vacaciones no\n"
+         "• vacaciones sí / vacaciones 10 días / vacaciones no\n"
          "• el nombre de una escena (/escenas)\n\n"
          "No hace falta el nombre entero ni las tildes.";
 }
@@ -423,15 +429,67 @@ static String pausar(String pide, bool pausa) {
 
 // Contestar a una duda: «2», «el dos», «la segunda»
 static int elNumero(const String& s) {
-  String t = limpio(delante(conCifras(s), esBoton, ""));
+  String t;                                       // «elijo la opción dos» → «2»
+  for (String r = limpio(conCifras(s)); r.length();) {
+    String w = palabra(r);
+    bool sobra = esBoton(w);
+    for (const char* x : {"elijo", "escojo", "quiero", "opcion", "respuesta", "pues", "si"}) sobra = sobra || w == x;
+    if (!sobra) t += (t.length() ? " " : "") + w;
+  }
   if (t.length() == 0 && s.endsWith("una")) return 1;
   static const char* O[] = {"primer", "segund", "tercer", "cuart", "quint", "sext", "septim", "octav"};
   for (int i = 0; i < 8; i++) if (t.startsWith(O[i]) && t.indexOf(' ') < 0) return i + 1;
   return t.length() == 1 && soloCifras(t) ? t.toInt() : 0;
 }
 
+// ── Los botones de la app del móvil ──────────────────────────
+// «#botones» los pide todos; «#on 0:15 1 15» y «#off ...» mandan uno: su clave, y qué
+// tablero y sitio, para que lo mande ese tablero; «#escena Buenas noches» hace una,
+// y «#vacaciones sí» o «no»
+static String botonesApp() {
+  String t;
+  t.reserve(1024 + numBotones * 48);
+  t = "#1\n";
+  for (int s = 0; s < MAX_LEIDOS; s++) if (leidos[s].ip.length()) t += "T|" + String(s) + "|" + nombreLeido(s) + "\n";
+  for (int i = 0; i < numeroDeEscenas(); i++) t += "E|" + nombreEscena(i) + "\n";
+  for (int n = 0; n < numBotones; n++) {
+    const BotonWeb& b = botones[n];
+    int que = (seSabeComoQueda(b) ? 0 : 1) + (deFabrica(b) ? 4 : 0);
+    for (int q = 0; q < MAX_DISPOSITIVOS; q++) if (esSuEnchufe(b, dispositivos[q]) && dispositivos[q].activo) { que += 2; break; }
+    t += "B|" + claveBoton(b) + "|" + String(b.nt) + "|" + String(b.tab) + "|" + String(estadoBoton(b)) + "|" + String(que) + "|" + b.nombre + "\n";
+  }
+  return t + "V|" + String(vacacionesActivas() ? 1 : 0) + "|" + vacacionesHasta();
+}
+
+static String ordenApp(const String& s) {
+  if (s == "#botones") return botonesApp();
+  if (s.startsWith("#escena ")) {
+    for (int i = 0; i < numeroDeEscenas(); i++) if (nombreEscena(i) == s.substring(8)) { String e = hacerEscena(i, PEDIDA[canal], false); return e.length() ? "❌ " + e : e; }
+    return "Esa escena ya no existe";
+  }
+  if (s == "#vacaciones sí" || s == "#vacaciones no") {
+    bool pon = s != "#vacaciones no";
+    String e = activarVacaciones(pon);
+    return e.length() ? "❌ " + e : pon ? "🏖️ Modo vacaciones puesto " + (vacacionesHasta().length() ? vacacionesHasta() : String("hasta que lo quites")) : String("🏠 Modo vacaciones quitado");
+  }
+  bool on = s.startsWith("#on ");
+  char k[24];
+  int nt, tab;
+  if ((!on && !s.startsWith("#off ")) || sscanf(s.c_str() + (on ? 4 : 5), "%23s %d %d", k, &nt, &tab) != 3) return "No entiendo esa orden. ¿Está al día la app?";
+  static Cosa c;
+  c.bot = -1;
+  for (int n = 0; n < numBotones && c.bot < 0; n++) if (botones[n].nt == nt && botones[n].tab == tab && claveBoton(botones[n]) == k) c.bot = n;
+  if (c.bot < 0) return "Los botones han cambiado: pulsa 🔄 para verlos como están ahora";
+  c.ap = aparatoDeBoton(botones[c.bot]);
+  elegida = &c;
+  String r = enchufar("", on);
+  elegida = nullptr;
+  return r;
+}
+
 String cumplirOrden(const String& texto, int por) {
   canal = por;
+  if (canal == CANAL_APP && texto.startsWith("#")) return ordenApp(texto);
   String s = texto;
   int arroba = s.indexOf('@');                    // en los grupos llega «/estado@mibot»
   if (s.startsWith("/") && arroba > 0) { int e = s.indexOf(' '); if (e < 0) s = s.substring(0, arroba); else if (arroba < e) s = s.substring(0, arroba) + s.substring(e); }
@@ -474,10 +532,12 @@ String cumplirOrden(const String& texto, int por) {
   if (es({"vacacion"})) {                          // «vacaciones», «vacaciones sí», «vacaciones no»
     s = limpio(s);
     if (s.length() == 0) return vacacionesActivas() ? "🏖️ El modo vacaciones está puesto. Para quitarlo: «vacaciones no»" : "🏖️ El modo vacaciones está quitado. Para ponerlo: «vacaciones sí»";
-    bool on = s == "si" || s == "on" || s.startsWith("pon") || s.startsWith("empieza");
-    if (!on && s != "no" && s != "off" && !s.startsWith("quita") && !s.startsWith("fin") && !s.startsWith("acaba")) return "Escribe «vacaciones sí» o «vacaciones no»";
-    String error = activarVacaciones(on);
-    return error.length() ? "❌ " + error : on ? String("🏖️ Modo vacaciones puesto. ¡Buen viaje!") : String("🏠 Modo vacaciones quitado");
+    int dias = 0;                                 // «vacaciones diez días», «vacaciones sí 10 días»
+    { String r = conCifras(s), antes; while (r.length()) { String w = palabra(r); if (w.startsWith("dia") && antes.toInt() > 0) dias = antes.toInt(); antes = w; } }
+    bool on = dias || s == "si" || s == "on" || s.startsWith("pon") || s.startsWith("empieza");
+    if (!on && s != "no" && s != "off" && !s.startsWith("quita") && !s.startsWith("fin") && !s.startsWith("acaba")) return "Escribe «vacaciones sí», «vacaciones 10 días» o «vacaciones no»";
+    String error = activarVacaciones(on, dias);
+    return error.length() ? "❌ " + error : on ? "🏖️ Modo vacaciones puesto" + (vacacionesHasta().length() ? " " + vacacionesHasta() : String()) + ". ¡Buen viaje!" : String("🏠 Modo vacaciones quitado");
   }
   if (es({"parte", "resumen"})) return parteTexto(false);
   if (es({"lista", "boton", "aparato"})) return listar(false);
