@@ -29,7 +29,7 @@ String formatUptime(unsigned long ms) {
 // ============================================================
 // PÁGINAS FIJAS — los estilos van en /estilo.css (el navegador los guarda)
 // ============================================================
-static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v5'>"; }
+static String getCSS() { return "<link rel='stylesheet' href='/estilo.css?v7'>"; }
 
 // Las páginas van comprimidas (gzip) y las abre el navegador. Se cambian en paginas/paginas.h
 template <size_t N> static void paginaFija(const uint8_t (&gz)[N]) {
@@ -202,6 +202,10 @@ void handleAccion() {
     return;
   } else if (a == "parte") {                      // 📰 v = "1,540": activo y minuto del día
     String v = server.arg("v"), error = ponerParte(v.startsWith("1"), v.substring(v.indexOf(',') + 1).toInt());
+    server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error);
+    return;
+  } else if (a == "vaca") {                       // 🏖️
+    String error = cambiarVacaciones(server.arg("v"));
     server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error);
     return;
   } else if (a == "parteya") {
@@ -506,6 +510,7 @@ void handleEstado() {
   uint32_t huella;
   uint32_t tamFoto = fotoInfo(&huella);
   j += ",\"foto\":" + String(tamFoto ? huella : 0);
+  if (vacacionesActivas()) j += ",\"vaca\":true";
   j += ",\"porip\":" + String(ordenPorIP ? "true" : "false") + ",\"red\":" + String(estadoRed) + ",\"clave1234\":" + String(cfgWebPass == "1234" ? "true" : "false");
   j += ",\"hora\":\"" + horaCorta() + "\",\"pausa\":" + String(restanS(pausaTodoDesde, pausaTodoMs)) + ",\"arranque\":" + String(restanS(0, ESPERA_ARRANQUE_MS)) + ",\"aps\":[";
   bool primero = true;
@@ -836,6 +841,7 @@ void handleExportNVS() {
   json += "    \"titulos\": \""  + jsonEscape(titulosTexto()) + "\",\n";
   json += "    \"leidos\": \""  + leidosTexto() + "\",\n";
   json += "    \"botones\": \""  + jsonEscape(botonesTexto()) + "\",\n";
+  json += "    \"vacaciones\": \"" + vacacionesTexto() + "\",\n";
   json += "    \"horarios\": \"" + horariosTexto() + "\",\n";
   json += "    \"parte\": \""    + String(parteActivo ? "1," : "0,") + String(parteHora) + "\",\n";
   json += "    \"perif\": \""    + perifTexto() + "\",\n";
@@ -1004,6 +1010,7 @@ bool aplicarImportJSON(const String& json) {
   if (jsonStr(cfg, "leidos", v)) ponerLeidos(v);
   else ponerLeidos("");
   if (jsonStr(cfg, "botones", v) && ponerBotones(v).length() == 0) guardarBotonesNVS();
+  ponerVacaciones(jsonStr(cfg, "vacaciones", v) ? v : String());
   ponerHorarios(jsonStr(cfg, "horarios", v) ? v : String());
   bool hayPerif = jsonStr(cfg, "perif", v);
   if (hayPerif) ponerPerif(v);
@@ -1579,6 +1586,8 @@ void iniciarServidorWeb() {
   server.on("/vigilar",             HTTP_GET,  []() { paginaFija(PAG_VIGILAR); });
   server.on("/botones",             HTTP_GET,  []() { paginaFija(PAG_BOTONES); });
   server.on("/botones",             HTTP_POST, handleGuardarBotones);
+  server.on("/vacaciones",          HTTP_GET,  []() { paginaFija(PAG_VACACIONES); });
+  server.on("/api/vacaciones",      HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", vacacionesJSON()); });
   server.on("/salud",               HTTP_GET,  []() { paginaFija(PAG_SALUD); });
   server.on("/api/salud",           HTTP_GET,  handleApiSalud);
   server.on("/api/botones",         HTTP_GET,  handleApiBotones);

@@ -11,7 +11,7 @@
 #include <time.h>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v3.7"
+#define VERSION_WD      "v3.8"
 #define FECHA_WD        "30/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -414,6 +414,16 @@ String duracion(int minutos);
 String claveBoton(const BotonWeb& b);                      // "0:15": el enchufe que mueve
 bool   seSabeComoQueda(const BotonWeb& b);                 // false = un solo código, que cambia
 bool   todoEnPausa();
+// 🏖️ Modo vacaciones (WatchdogVacaciones.cpp)
+void   cargarVacaciones();
+void   atenderVacaciones();                                // en loop()
+bool   vacacionesActivas();
+bool   deVacaciones(const String& clave);
+String vacacionesTexto();
+void   ponerVacaciones(const String& texto);
+String activarVacaciones(bool on);
+String cambiarVacaciones(const String& v);
+String vacacionesJSON();
 // 📱 Mandar desde Telegram (WatchdogOrdenes.cpp)
 extern const char* mandoEstado;
 void     iniciarOrdenes();

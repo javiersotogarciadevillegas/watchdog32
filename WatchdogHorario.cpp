@@ -272,6 +272,7 @@ void atenderHorarios() {
 
     if (h.pFin && h.pFin != SIN_FIN && ya >= h.pFin) { h.pFin = 0; cambia = true; anadirLog(b.nombre, "▶️ Fin de la pausa"); }
     bool parado = h.pFin || todoEnPausa() || (v >= 0 && enPausa(v));
+    if (deVacaciones(String(h.cl) + ":" + String(h.cod))) { h.hecho = 2; m.desde = 0; continue; }   // al volver, se pone como diga el horario
     bool ocupado = false, loHaceLaTarea = false;
     for (int k = 0; k < MAX_DISPOSITIVOS; k++) if (esSuEnchufe(b, dispositivos[k])) {
       ocupado |= esperandoReencender[k] || pedirReinicio[k];

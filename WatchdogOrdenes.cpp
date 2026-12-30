@@ -266,6 +266,7 @@ static String estadoTodo() {
   }
   t = malos.length() ? "👀 Para mirar:" + malos + "\n\n" : String();
   t += "✅ Funcionando bien: " + String(bien);
+  if (vacacionesActivas()) t += "\n🏖️ El modo vacaciones está puesto";
   if (todoEnPausa()) t += "\n⏸️ La vigilancia está en pausa";
   if (estadoRed != RED_BIEN) t += "\n🌐 La red está fallando";
   if (perif.temp && tempValida) t += "\n🌡️ " + String(tempC, 1) + " °C, " + String(tempH, 0) + " % de humedad";
@@ -305,7 +306,8 @@ static String ayuda() {
          "• enciende lámpara / apaga lámpara\n"
          "• reinicia 101 (el final de su IP)\n"
          "• pausa 101 2 h / reanuda 101\n"
-         "• pausa todo 1 h / reanuda todo\n\n"
+         "• pausa todo 1 h / reanuda todo\n"
+         "• vacaciones sí / vacaciones no\n\n"
          "No hace falta el nombre entero ni las tildes.";
 }
 
@@ -390,6 +392,14 @@ String cumplirOrden(const String& texto) {
   if (es({"quita"}) && limpio(s).startsWith("pausa")) { s = limpio(s); palabra(s); return pausar(s, false); }
   if (es({"paus"})) return pausar(s, true);
   if (es({"reanud", "sigue"})) return pausar(s, false);
+  if (es({"vacacion"})) {                          // «vacaciones», «vacaciones sí», «vacaciones no»
+    s = limpio(s);
+    if (s.length() == 0) return vacacionesActivas() ? "🏖️ El modo vacaciones está puesto. Para quitarlo: «vacaciones no»" : "🏖️ El modo vacaciones está quitado. Para ponerlo: «vacaciones sí»";
+    bool on = s == "si" || s == "on" || s.startsWith("pon") || s.startsWith("empieza");
+    if (!on && s != "no" && s != "off" && !s.startsWith("quita") && !s.startsWith("fin") && !s.startsWith("acaba")) return "Escribe «vacaciones sí» o «vacaciones no»";
+    String error = activarVacaciones(on);
+    return error.length() ? "❌ " + error : on ? String("🏖️ Modo vacaciones puesto. ¡Buen viaje!") : String("🏠 Modo vacaciones quitado");
+  }
   if (es({"parte", "resumen"})) return parteTexto(false);
   if (es({"lista", "boton", "aparato"})) return listar(false);
   if (es({"estado", "como"})) {

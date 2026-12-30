@@ -497,6 +497,7 @@ void setup() {
   cargarBotonesNVS();
   cargarPerifNVS();
   cargarHorarios();
+  cargarVacaciones();
   cargarSalud();
   enlazarAlArrancar();
   cargarSincro();
@@ -554,6 +555,7 @@ void loop() {
   atenderAvisosEnchufe();
   atenderSincro();
   atenderHorarios();
+  atenderVacaciones();
   atenderParte();
   atenderOrdenes();
 #if CON_OTA_ARDUINO
