@@ -356,7 +356,7 @@ void handleConfiguracion() {
   html += "<label class='chk'><input type='checkbox' name='vozon' value='1' onchange='voz.hidden=!this.checked'" + String(cfgVoz ? " checked" : "") + "><span>Hacer caso a la app de voz del móvil («apaga el botón 15»)</span></label>";
   html += "<div id='voz'" + String(cfgVoz ? "" : " hidden") + "><label>Puerto (solo para órdenes de voz)<input class='cfg' type='number' name='vozpuerto' min='1024' max='65535' value='" + String(cfgVozPuerto) + "'></label>";
   if (cfgVoz) html += "<label class='chk'><input type='checkbox' name='vozotra' value='1'><span>Cambiar la clave (si pierdes un móvil). Luego hay que volver a conectar la app</span></label><p style='color:#94a3b8;margin:8px 0'>Ahora: " + htmlEscape(vozEstado) + "</p>";
-  html += "</div><small><a href='/ayuda#voz' style='color:#38bdf8'>Cómo se pone, y cómo usarla fuera de casa</a></small>";
+  html += "</div><small><a href='/ayuda#vozapp' style='color:#38bdf8'>Cómo se pone</a> · <a href='/ayuda#voz' style='color:#38bdf8'>Qué puedes decir</a> · <a href='/ayuda#vozfuera' style='color:#38bdf8'>Fuera de casa: el router</a> · <a href='/ayuda#vozfallos' style='color:#38bdf8'>Si no funciona</a></small>";
 
   html += "<br><br><h2>🐕🐕 Watchdog de reserva (opcional)</h2>";
   html += "<label>Este Watchdog es<select class='cfg' name='papel' id='papel' onchange=\"document.getElementById('prin').hidden=this.value!='1'\"><option value='0'>El principal (el de siempre)</option><option value='1'" + String(cfgReserva ? " selected" : "") + ">El de reserva: copia al principal y manda solo si él falla</option></select></label>";
