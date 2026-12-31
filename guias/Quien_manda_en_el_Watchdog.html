@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quién manda en el Watchdog</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0f172a;color:#e2e8f0;font:17px/1.5 system-ui,Segoe UI,sans-serif}main{max-width:900px;margin:auto;padding:28px 18px 50px}
+h1{font-size:30px;margin:0 0 6px}h2{font-size:22px;margin:38px 0 12px}p{margin:6px 0}.sub{color:#94a3b8}
+.n{display:grid;grid-template-columns:52px 1fr;gap:14px;background:#1e293b;border-left:6px solid var(--c);border-radius:10px;padding:14px 16px}
+.n b.num{width:44px;height:44px;border-radius:50%;background:var(--c);color:#0f172a;font-size:22px;display:grid;place-items:center}
+.n h3{margin:0;font-size:19px}.n small{color:#a9b6c9;font-size:15px;display:block}
+.f{text-align:center;color:#94a3b8;font-size:14px;padding:5px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.t{background:#1e293b;border-radius:10px;padding:14px 16px}.t b{color:#fbbf24}
+table{border-collapse:collapse;width:100%;background:#1e293b;border-radius:10px;overflow:hidden}td,th{padding:11px 14px;text-align:left;border-top:1px solid #334155;vertical-align:top}th{color:#fbbf24;border:0}
+</style></head><body><main>
+<h1>🐕 Quién manda en el Watchdog</h1><p class="sub">Si dos cosas quieren lo contrario en el mismo enchufe, gana la que está más arriba.</p>
+<h2>1. El orden, de más a menos</h2>
+<div class="n" style="--c:#f87171"><b class="num">1</b><div><h3>⏸️ Pausa</h3>Mientras dura, el Watchdog no toca nada por su cuenta.<small>La pausa general lo para todo. La de un aparato para su vigilancia, su horario y su «Siempre encendido». Tú sí puedes seguir pulsando botones.</small></div></div><div class="f">▼ si no hay pausa</div>
+<div class="n" style="--c:#fb923c"><b class="num">2</b><div><h3>🏖️ Vacaciones</h3>Las luces que marques siguen las horas de vacaciones, y su horario normal espera.<small>Solo cuenta con el modo vacaciones puesto, y solo para las luces marcadas.</small></div></div><div class="f">▼ si no está en vacaciones</div>
+<div class="n" style="--c:#fbbf24"><b class="num">3</b><div><h3>⏲️ Temporizador, y después ⏰ Horario</h3>Se ponen en cada botón. El temporizador va primero y se gasta al cumplirse.<small>Si el horario dice «apagado», gana a «Siempre encendido»: a esas horas se queda apagado.</small></div></div><div class="f">▼ si no tiene horario</div>
+<div class="n" style="--c:#4ade80"><b class="num">4</b><div><h3>🔒 Siempre encendido</h3>Si alguien lo apaga, el Watchdog lo enciende al minuto.<small>Es una marca del aparato, en 📡 Aparatos.</small></div></div><div class="f">▼ si no tiene esa marca</div>
+<div class="n" style="--c:#38bdf8"><b class="num">5</b><div><h3>👆 La última orden</h3>Botón del Watchdog, botón del tablero, 🎬 escena, voz o Telegram: <b>valen todos igual</b>.<small>Se queda como diga el último, hasta la próxima orden o el próximo cambio del horario.</small></div></div><div class="f">▼ y debajo de todo</div>
+<div class="n" style="--c:#a78bfa"><b class="num">6</b><div><h3>👁️ Vigilancia</h3>Reinicia lo que debería funcionar y no contesta.<small>Si lo has apagado tú, no lo toca: «apagado a propósito».</small></div></div>
+<h2>2. Qué es cada página</h2><div class="g">
+<div class="t"><b>🎛️ Botones</b><br>Los enchufes. Aquí van también el horario y el temporizador.</div>
+<div class="t"><b>📡 Aparatos</b><br>Lo que tiene IP (cámaras, tableros…) y qué enchufe le da corriente.</div>
+<div class="t"><b>🏠 Panel</b><br>Una ventana para ver y pulsar. No manda por sí mismo.</div>
+<div class="t"><b>🎬 Escenas</b><br>Un dedo que pulsa varios botones seguidos. No manda más que tú.</div>
+<div class="t"><b>🏖️ Vacaciones</b><br>Enciende y apaga luces para que parezca que hay alguien.</div>
+<div class="t"><b>👁️ Qué se vigila</b><br>La lista de sí o no para la vigilancia.</div></div>
+<h2>3. Ejemplos</h2><table><tr><th>Pasa esto</th><th>Queda así</th></tr>
+<tr><td>Una escena apaga la cámara, y la cámara tiene 🔒 Siempre encendido</td><td>Se apaga y al minuto vuelve a encenderse</td></tr>
+<tr><td>Quieres dejar esa cámara apagada un rato</td><td>Ponla en ⏸️ Pausa y luego apágala</td></tr>
+<tr><td>La lámpara tiene horario y la apagas a mano</td><td>Se queda apagada hasta el próximo cambio del horario. Si el horario lleva 🔒, vuelve al minuto</td></tr>
+<tr><td>La lámpara tiene horario y está en 🏖️ Vacaciones</td><td>Mandan las vacaciones. Al acabar, vuelve su horario</td></tr>
+<tr><td>Apagas a mano una cámara sin 🔒 ni horario</td><td>Se queda apagada y no se vigila hasta que la enciendas</td></tr>
+<tr><td>Una cámara vigilada se queda colgada</td><td>La vigilancia le corta la corriente y se la devuelve</td></tr></table>
+</main></body></html>
