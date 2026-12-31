@@ -69,7 +69,10 @@ String botonesTexto(int cuales) {                // 0 todos, 1 los de los tabler
 
 // Devuelve "" si todo está bien, o qué está mal (y entonces no cambia nada)
 String ponerBotones(const String& texto) {
-  static BotonWeb nuevos[MAX_BOTONES];
+  int caben = 1;                                  // solo un momento: fija gastaba 6 KB siempre
+  for (unsigned k = 0; k < texto.length(); k++) caben += texto[k] == ';';
+  std::unique_ptr<BotonWeb[]> nuevos(new (std::nothrow) BotonWeb[min(caben, MAX_BOTONES)]);
+  if (!nuevos) return "No hay memoria libre ahora mismo. Prueba otra vez";
   int n = 0, ini = 0, mano = 0;
   while (ini < (int)texto.length()) {
     int fin = texto.indexOf(';', ini);

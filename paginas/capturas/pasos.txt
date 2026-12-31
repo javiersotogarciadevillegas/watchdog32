@@ -201,3 +201,17 @@ p:has(#v) || La versión que tienes || Compruébala antes y después.
 #tabs || Los tableros || Cada uno con sus 36. Desliza con el dedo para ver los hechos a mano y las escenas.
 .b >> nth=0 || Un botón || Su número, su nombre y cómo está.
 .b >> nth=4 || Uno que se vigila || Para apagarlo te pide un segundo toque, por si ha sido sin querer.
+
+# reservapon | En el de reserva: Config, antes de guardar
+#papel || El de reserva || Elige «El de reserva: copia al principal y manda solo si él falla».
+[name=prinip] || La IP del principal || 192.168.1.250.
+[name=princlave] || La contraseña del principal || Con la que entras en la web del principal.
+button:has-text("GUARDAR Y") || Guardar || Se reinicia y empieza a copiar. Aparatos, botones y Telegram no hay que ponerlos: se copian.
+
+# reservalista | En el de reserva: así tiene que quedar el Panel
+#barra || Su IP || Acaba en 251.
+#avisos || Callado y pendiente || Tiene que poner «copiado y pendiente del principal».
+#aps .ap >> nth=0 >> .e || Tus aparatos || Son los del principal, y los vigila él.
+
+# reservaprin | En el principal: arriba, en el Panel
+#barra || Reserva || Al final pone la IP del de reserva y que está pendiente.

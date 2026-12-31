@@ -24,7 +24,9 @@ struct LuzVaca {
   unsigned long intento;
 };
 
-static LuzVaca  luz[MAX_LUCES_VACA], borrador[MAX_LUCES_VACA];   // en el borrador se lee antes de cambiar nada
+static LuzVaca  luz[MAX_LUCES_VACA];
+typedef std::unique_ptr<LuzVaca[]> Borrador;      // se lee aquí antes de cambiar nada, y se devuelve la memoria
+static LuzVaca* hazBorrador() { return new (std::nothrow) LuzVaca[MAX_LUCES_VACA](); }
 static int      numLuz = 0, mueve = 20;
 static bool     activo = false;
 static uint32_t semilla = 0, hasta = 0;          // hasta = 0: hasta que se quite
@@ -129,7 +131,9 @@ static void poner(const LuzVaca* l, int n, const unsigned long* cab) {
 }
 
 void ponerVacaciones(const String& texto) {       // de la copia de seguridad
-  LuzVaca* l = borrador;
+  Borrador bo(hazBorrador());
+  LuzVaca* l = bo.get();
+  if (!l) return;
   int n; unsigned long cab[4] = {0, 20, 0, 0};
   if (!leer(texto, l, n, cab)) { n = 0; cab[0] = 0; cab[1] = 20; cab[2] = cab[3] = 0; }
   poner(l, n, cab);
@@ -143,8 +147,9 @@ void cargarVacaciones() {
   String t = p.getString("vaca", "");
   p.end();
   int n; unsigned long cab[4];
-  LuzVaca* l = borrador;
-  if (t.length() && leer(t, l, n, cab)) poner(l, n, cab);
+  Borrador bo(hazBorrador());
+  LuzVaca* l = bo.get();
+  if (l && t.length() && leer(t, l, n, cab)) poner(l, n, cab);
 }
 
 // Lo que se había encendido por las vacaciones no se deja encendido
@@ -223,7 +228,9 @@ String cambiarVacaciones(const String& v) {
     h = mktime(&tm);
     if (horaYa() && h <= horaYa()) return "Ese día ya ha pasado";
   }
-  LuzVaca* l = borrador;
+  Borrador bo(hazBorrador());
+  LuzVaca* l = bo.get();
+  if (!l) return "No hay memoria libre ahora mismo. Prueba otra vez";
   int n; unsigned long cab[4];
   if (!leer(v.substring(0, p2) + ",0," + String(h) + v.substring(fin), l, n, cab)) return "Mira las horas: la de encender y la de apagar no pueden ser iguales. Caben " + String(MAX_LUCES_VACA) + " luces, con " + String(MAX_TRAMOS) + " tramos cada una";
   if (cab[0] && !n) return "Marca al menos una luz";

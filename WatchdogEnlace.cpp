@@ -229,7 +229,8 @@ void enlazarAlArrancar() {
 
 // Guardar la página 🎛️ Botones. Cada línea acaba en «|número que tenía» (-1 = nuevo).
 String guardarBotonesWeb(const String& texto) {
-  static BotonWeb antes[MAX_BOTONES];
+  std::unique_ptr<BotonWeb[]> antes(new (std::nothrow) BotonWeb[numBotones + 1]);
+  if (!antes) return "No hay memoria libre ahora mismo. Prueba otra vez";
   static int16_t suBoton[MAX_DISPOSITIVOS];
   int nAntes = numBotones, ahora[MAX_BOTONES];
   for (int i = 0; i < nAntes; i++) { antes[i] = botones[i]; ahora[i] = -1; }

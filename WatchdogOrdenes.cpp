@@ -595,11 +595,12 @@ uint32_t mirarOrdenes() {
   if (!cfgTgMando || cfgTgToken.length() < 20 || cfgTgChat.length() < 3 || !pedidos) { cerrarOrdenes(); return 60000; }
   if (!leeTelegram()) { cerrarOrdenes(); mandoEstado = "los mensajes los lee el Watchdog principal"; return 3000; }
   if (otaEnCurso || WiFi.status() != WL_CONNECTED || !ya) { cerrarOrdenes(); mandoEstado = ya ? "sin WiFi" : "esperando a saber la hora"; return 5000; }
-  if (!cli && ESP.getFreeHeap() < 75000) { mandoEstado = "el Watchdog anda justo de memoria: reintentando"; return 30000; }
+  if (!cli && memoriaLibre() < MEMORIA_TELEGRAM) { mandoEstado = "el Watchdog anda justo de memoria: reintentando"; return 30000; }
   if (!cli) { cli = new NetworkClientSecure(); cli->setCACert(certificadosTelegram()); web = new HTTPClient(); web->setReuse(true); web->setConnectTimeout(8000); web->setTimeout(16000); }
   int cod = -1;
   if (web->begin(*cli, "https://api.telegram.org/bot" + cfgTgToken + "/getUpdates?limit=1&timeout=10&allowed_updates=%5B%22message%22%5D" + (ultimoId ? "&offset=" + String((long long)(ultimoId + 1)) : String()))) cod = web->GET();
   if (cod != 200) {
+    if (cod < 0) otroCertificado(cli->lastError(nullptr, 0));
     cerrarOrdenes();
     mandoEstado = cod == 401 || cod == 404 ? "el token no es correcto" : cod == 409 ? "otro aparato está leyendo los mensajes de ese bot: hace falta un bot solo para el Watchdog" : "Telegram no contesta";
     return cod > 0 ? 60000 : 15000;

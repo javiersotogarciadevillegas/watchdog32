@@ -9,9 +9,11 @@ static QueueHandle_t cola = NULL;
 
 // Certificados raíz para comprobar que es Telegram de verdad: el que usa hoy
 // (Go Daddy G2, vale hasta 2037) y dos de reserva por si cambia de proveedor.
-// El paquete completo que trae el ESP32 ocupa 65 KB y no cabía.
-static const char CERTIFICADOS[] PROGMEM = R"pem(
------BEGIN CERTIFICATE-----
+// El paquete completo que trae el ESP32 ocupa 65 KB y no cabía. Se carga uno cada vez: los tres
+// juntos gastaban 5 KB más de memoria. Si no es de ese, se prueba con el siguiente.
+static const char* const CERTIFICADOS[] = {
+// Go Daddy G2
+R"pem(-----BEGIN CERTIFICATE-----
 MIIDxTCCAq2gAwIBAgIBADANBgkqhkiG9w0BAQsFADCBgzELMAkGA1UEBhMCVVMx
 EDAOBgNVBAgTB0FyaXpvbmExEzARBgNVBAcTClNjb3R0c2RhbGUxGjAYBgNVBAoT
 EUdvRGFkZHkuY29tLCBJbmMuMTEwLwYDVQQDEyhHbyBEYWRkeSBSb290IENlcnRp
@@ -34,7 +36,9 @@ gIOrmgIttRD02JDHBHNA7XIloKmf7J6raBKZV8aPEjoJpL1E/QYVN8Gb5DKj7Tjo
 LPAvTK33sefOT6jEm0pUBsV/fdUID+Ic/n4XuKxe9tQWskMJDE32p2u0mYRlynqI
 4uJEvlz36hz1
 -----END CERTIFICATE-----
------BEGIN CERTIFICATE-----
+)pem",
+// ISRG X1 (Let's Encrypt)
+R"pem(-----BEGIN CERTIFICATE-----
 MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
 TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
 cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
@@ -65,7 +69,9 @@ oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq
 mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d
 emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
 -----END CERTIFICATE-----
------BEGIN CERTIFICATE-----
+)pem",
+// DigiCert G2
+R"pem(-----BEGIN CERTIFICATE-----
 MIIDjjCCAnagAwIBAgIQAzrx5qcRqaC7KGSxHQn65TANBgkqhkiG9w0BAQsFADBh
 MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3
 d3cuZGlnaWNlcnQuY29tMSAwHgYDVQQDExdEaWdpQ2VydCBHbG9iYWwgUm9vdCBH
@@ -87,36 +93,57 @@ Fdtom/DzMNU+MeKNhJ7jitralj41E6Vf8PlwUHBHQRFXGU7Aj64GxJUTFy8bJZ91
 pLiaWN0bfVKfjllDiIGknibVb63dDcY3fe0Dkhvld1927jyNxF1WW6LZZm6zNTfl
 MrY=
 -----END CERTIFICATE-----
-)pem";
+)pem"};
 
-const char* certificadosTelegram() { return CERTIFICADOS; }
+static uint8_t cual = 0;                          // solo lo toca la tarea «avisos»
+const char* certificadosTelegram() { return CERTIFICADOS[cual]; }
+bool otroCertificado(int fallo) {                 // true = ese no era: probar con el siguiente
+  if (fallo != -0x2700) return false;
+  cual = (cual + 1) % 3;
+  return true;
+}
 
-bool enviarTelegram(const String& texto, String& error) {
+// La memoria que vale de verdad. ESP.getFreeHeap() cuenta también unos 36 KB que solo sirven
+// para números enteros: en la v4.5 decía «91 KB» cuando quedaban unos 55
+uint32_t memoriaLibre()    { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+uint32_t memoriaMinima()   { return heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+static uint32_t trozoLibre() { return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+
+static bool enviarUna(const String& texto, String& error, int& fallo) {
   if (cfgTgToken.length() < 20 || cfgTgChat.length() < 3) { error = "faltan el token o el Chat ID"; return false; }
   if (WiFi.status() != WL_CONNECTED) { error = "sin WiFi"; return false; }
   NetworkClientSecure cli;
-  cli.setCACert(CERTIFICADOS);
+  cli.setCACert(certificadosTelegram());
   HTTPClient http;
   http.setConnectTimeout(8000);
   http.setTimeout(8000);
   if (!http.begin(cli, "https://api.telegram.org/bot" + cfgTgToken + "/sendMessage")) { error = "no se pudo abrir la conexión"; return false; }
   http.addHeader("Content-Type", "application/json");
-  uint32_t libre = ESP.getFreeHeap();
+  uint32_t libre = memoriaLibre(), trozo = trozoLibre();
   int cod = http.POST("{\"chat_id\":\"" + jsonEscape(cfgTgChat) + "\",\"text\":\"" + jsonLineas(texto) + "\"}");
   char detalle[100] = "";
-  int fallo = cod < 0 ? cli.lastError(detalle, sizeof(detalle)) : 0;      // antes de cerrar
+  fallo = cod < 0 ? cli.lastError(detalle, sizeof(detalle)) : 0;      // antes de cerrar
   http.end();
   if (cod == 200) return true;
   if (cod < 0) {                                  // no ha llegado a contestar: ¿por qué?
     IPAddress ip;
     error = !WiFi.hostByName("api.telegram.org", ip) ? "no encuentro api.telegram.org. Mira si hay internet y el DNS de ⚙️ Config (prueba con 8.8.8.8)"
-          : libre < 50000 ? "falta memoria para la conexión segura (quedaban " + String(libre / 1024) + " KB)"
-          : "no hay manera de conectar con Telegram (" + String(cod) + (fallo ? ", " + String(fallo) + " " + detalle : String()) + ", memoria " + String(libre / 1024) + " KB)";
+          : libre < MEMORIA_TELEGRAM || trozo < 17000 ? "falta memoria para la conexión segura (quedaban " + String(libre / 1024) + " KB, el trozo mayor de " + String(trozo / 1024) + ", y hacen falta unos " + String(MEMORIA_TELEGRAM / 1024) + "). Reinicia el Watchdog y prueba otra vez"
+          : "no hay manera de conectar con Telegram (" + String(cod) + (fallo ? ", " + String(fallo) + " " + detalle : String()) + ", memoria " + String(libre / 1024) + " KB, trozo " + String(trozo / 1024) + ")";
     return false;
   }
   error = cod == 401 || cod == 404 ? "el token no es correcto"
         : cod == 400 || cod == 403 ? "el Chat ID no es correcto (¿le has escrito antes al bot?)"
         : "sin respuesta de Telegram (" + String(cod) + ")";
+  return false;
+}
+
+bool enviarTelegram(const String& texto, String& error) {
+  for (int i = 0; i < 3; i++) {
+    int fallo = 0;
+    if (enviarUna(texto, error, fallo)) return true;
+    if (!otroCertificado(fallo)) return false;
+  }
   return false;
 }
 

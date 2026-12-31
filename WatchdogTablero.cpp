@@ -52,9 +52,9 @@ int tableroDe(int s) {
 
 void refrescarRutas() {
   static uint8_t esp[MAX_LEIDOS][N_TAB + 1];
-  static uint32_t rf[MAX_LEIDOS][N_TAB + 1][2];
+  std::unique_ptr<uint32_t[][N_TAB + 1][2]> rf(new (std::nothrow) uint32_t[MAX_LEIDOS][N_TAB + 1][2]());
+  if (!rf) return;
   memset(esp, 0, sizeof(esp));
-  memset(rf, 0, sizeof(rf));
   for (int k = 0; k < numBotones; k++) {
     const BotonWeb& b = botones[k];
     if (b.tab == 0) continue;
@@ -62,7 +62,7 @@ void refrescarRutas() {
     if (b.tipo == BOTON_RF || b.tipo == BOTON_AMBOS) { rf[b.nt][b.tab][0] = b.rfon; rf[b.nt][b.tab][1] = b.rfoff; }
   }
   repasarYa = true;                              // y las luces (WatchdogSincro.cpp)
-  memcpy(espDe, esp, sizeof(espDe)); memcpy(rfDe, rf, sizeof(rfDe));
+  memcpy(espDe, esp, sizeof(espDe)); memcpy(rfDe, rf.get(), sizeof(rfDe));
 }
 
 int  rutaEsp(int s, int id) {
@@ -148,7 +148,11 @@ static String pedirLista(const TableroWeb& tb, BotonWeb* nuevo, bool* encendido,
   return "";
 }
 
-static BotonWeb nuevo[N_TAB];
+static BotonWeb* nuevo = nullptr;                 // solo existe mientras se lee un tablero
+struct ListaNueva {
+  ListaNueva()  { nuevo = new (std::nothrow) BotonWeb[N_TAB]; }
+  ~ListaNueva() { delete[] nuevo; nuevo = nullptr; }
+};
 static bool     encendido[N_TAB];
 
 static bool iguales(const BotonWeb& a, const BotonWeb& b) {
@@ -196,6 +200,8 @@ static String montar(int s, const BotonWeb* n, const int* de, const int* para, i
 String leerTablero(int t, bool hacer, String& resumen) {
   if (t < 0 || t >= numTableros) return "Ese tablero ya no está en 🧩 Periféricos";
   TableroWeb tb = tableros[t];
+  ListaNueva hueco;
+  if (!nuevo) return "No hay memoria libre ahora mismo. Prueba otra vez";
   String error = pedirLista(tb, nuevo, encendido, 2000);
   if (error.length()) return error;
   int s = -1;
@@ -271,7 +277,8 @@ String olvidarTablero(int s) {
 // Con su pestaña abierta: cómo están sus luces y si allí ha cambiado algo desde que se copió
 int mirarTablero(int s) {
   int t = tableroDe(s);
-  if (t < 0 || pedirLista(tableros[t], nuevo, encendido, 1200).length()) return 0;
+  ListaNueva hueco;
+  if (t < 0 || !nuevo || pedirLista(tableros[t], nuevo, encendido, 1200).length()) return 0;
   int bien = 0;
   for (int k = 0; k < numBotones; k++) if (botones[k].tab && botones[k].nt == s) bien += iguales(botones[k], nuevo[botones[k].tab - 1]) ? 1 : -1000;
   if (bien == N_TAB) ponerEstados(s);

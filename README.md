@@ -21,7 +21,9 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
-📄 **Guía del Watchdog de reserva, paso a paso y con pantallas:** `guias/Guia_Watchdog_de_reserva.html`. Pendiente para la próxima versión: pasarla a la 📖 Ayuda, en el tema de la reserva.
+**v4.6:** ✈️ **Memoria para Telegram.** La conexión segura pide unos 53-58 KB y con 91 KB «libres» no salía: unos 36 de esos solo valen para números enteros. Se liberan unos 20 KB (listas que solo se usan un momento y un certificado cada vez, no tres). El error y 🩺 Salud dicen ahora la memoria que vale de verdad. En la 📖 Ayuda, montar el Watchdog de reserva paso a paso, con sus pantallas.
+
+📄 La misma guía en un solo archivo: `guias/Guia_Watchdog_de_reserva.html`.
 
 **v4.5:** ✈️ **El Telegram de prueba.** Con «hacer caso a lo que yo le escriba al bot» marcado, la prueba podía fallar por falta de memoria: abría una segunda conexión segura. Ahora la manda la misma tarea de los avisos, con una sola conexión, y si falla dice el motivo en la página y en 📋 Registro. La ayuda explica cada fallo y cuenta el Watchdog Mini.
 

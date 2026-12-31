@@ -9,9 +9,12 @@
 #include <HTTPClient.h>
 #include <RCSwitch.h>
 #include <time.h>
+#include <esp_heap_caps.h>
+#include <memory>
+#include <new>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v4.5"
+#define VERSION_WD      "v4.6"
 #define FECHA_WD        "31/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -470,6 +473,10 @@ enum { CANAL_TG, CANAL_APP, CANAL_WEB };                    // por dónde llega 
 String   cumplirOrden(const String& texto, int canal = CANAL_TG);
 String   leerMensaje(const char* json, size_t n, uint32_t ya, int64_t& id);
 const char* certificadosTelegram();
+bool     otroCertificado(int fallo);
+uint32_t memoriaLibre();                                    // la que vale para todo, no la de ESP.getFreeHeap()
+uint32_t memoriaMinima();
+#define MEMORIA_TELEGRAM 60000                              // lo que pide una conexión segura (medido: 53 KB con un certificado, y lo que gasta el WiFi al recibir)
 // 🎤 App de voz (WatchdogVoz.cpp)
 extern bool cfgVoz;
 extern uint16_t cfgVozPuerto;

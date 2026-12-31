@@ -41,7 +41,7 @@ struct Ahora {                      // lo último que ha contado
 static CuentaDia hoy[MAX_DISPOSITIVOS], ayer[MAX_DISPOSITIVOS];
 static Ahora*    datos[MAX_DISPOSITIVOS];        // solo se pide memoria para los que se vigilan
 static Ahora     vacio;
-static uint8_t   caja[4 + MAX_DISPOSITIVOS * (1 + sizeof(CuentaDia))];   // para guardar y leer
+static const size_t CAJA = 4 + MAX_DISPOSITIVOS * (1 + sizeof(CuentaDia));     // lo que ocupa al guardar
 static uint32_t  noAntes = 0;                    // al cambiar la hora del parte, no mandarlo en ese momento
 static uint32_t  hoyDesde = 0, ayerDesde = 0;    // hora de 1970
 static bool      hayQueGuardar = false;
@@ -76,7 +76,9 @@ void saludReinicio(int i)          { CuentaDia& c = cuenta(i); c.reinicios = mas
 
 // ── Guardar: solo los aparatos que tienen algo apuntado ──────
 static void guardarCuentas(const char* clave, const CuentaDia* c, uint32_t desde) {
-  uint8_t* b = caja;
+  std::unique_ptr<uint8_t[]> caja(new (std::nothrow) uint8_t[CAJA]);
+  uint8_t* b = caja.get();
+  if (!b) return;
   size_t n = 4;
   memcpy(b, &desde, 4);
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (c[i].quien) { b[n++] = i; memcpy(b + n, &c[i], sizeof(CuentaDia)); n += sizeof(CuentaDia); }
@@ -87,13 +89,15 @@ static void guardarCuentas(const char* clave, const CuentaDia* c, uint32_t desde
 }
 
 static void cargarCuentas(const char* clave, CuentaDia* c, uint32_t& desde) {
-  uint8_t* b = caja;
+  std::unique_ptr<uint8_t[]> caja(new (std::nothrow) uint8_t[CAJA]);
+  uint8_t* b = caja.get();
   memset(c, 0, sizeof(CuentaDia) * MAX_DISPOSITIVOS);
   desde = 0;
+  if (!b) return;
   Preferences p;
   if (!p.begin("wdsalud", true)) return;
   size_t n = p.isKey(clave) ? p.getBytesLength(clave) : 0;
-  if (n >= 4 && n <= sizeof(caja) && (n - 4) % (1 + sizeof(CuentaDia)) == 0) {
+  if (n >= 4 && n <= CAJA && (n - 4) % (1 + sizeof(CuentaDia)) == 0) {
     p.getBytes(clave, b, n);
     memcpy(&desde, b, 4);
     for (size_t k = 4; k < n; k += 1 + sizeof(CuentaDia)) if (b[k] < MAX_DISPOSITIVOS) memcpy(&c[b[k]], b + k + 1, sizeof(CuentaDia));
