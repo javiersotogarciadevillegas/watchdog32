@@ -14,7 +14,7 @@
 #include <new>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v4.7"
+#define VERSION_WD      "v4.8"
 #define FECHA_WD        "31/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -401,7 +401,7 @@ void   cargarBotonesNVS();
 String pulsarBoton(int n, bool encender, bool* confirma, String& aviso);
 bool   esSuEnchufe(const BotonWeb& b, const Dispositivo& d);   // aparato CON IP que cuelga de ese botón
 // ⏰ Horarios, temporizadores y pausas (WatchdogHorario.cpp)
-enum { H_HAY = 1, H_OBLIGATORIO = 2, H_APAGADO = 4, H_RESTO_LIBRE = 8 };   // H_APAGADO: en la franja tiene que estar apagado
+enum { H_HAY = 1, H_OBLIGATORIO = 2, H_APAGADO = 4, H_RESTO_LIBRE = 8, H_PRIORITARIO = 16 };   // H_APAGADO: en la franja tiene que estar apagado
 enum { EXIGE_NADA = 0, EXIGE_APAGADO = 1, EXIGE_ENCENDIDO = 2 };
 extern volatile uint8_t exigido[MAX_DISPOSITIVOS];         // qué dice ahora el horario de cada aparato
 extern bool             repasarHorarios;                   // los botones han cambiado
@@ -457,6 +457,8 @@ void   cargarVacaciones();
 void   atenderVacaciones();                                // en loop()
 bool   vacacionesActivas();
 bool   deVacaciones(const String& clave);
+int    escenasCon(const String& clave);                    // en cuántas escenas está ese botón
+bool   esPrioritario(uint8_t cl, uint32_t cod);            // 👑 su regla gana a todo menos a la pausa
 String vacacionesTexto();
 void   ponerVacaciones(const String& texto);
 String activarVacaciones(bool on, int dias = 0);

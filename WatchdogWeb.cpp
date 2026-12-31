@@ -86,7 +86,7 @@ void handleApiDispositivos() {
   j += "],\"bots\":[";
   for (int n = 0; n < numBotones; n++) {
     const BotonWeb& b = botones[n];
-    j += String(n ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(idEsp(b)) + ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + "}";
+    j += String(n ? "," : "") + "{\"n\":\"" + jsonEscape(b.nombre) + "\",\"t\":" + String(b.tipo) + ",\"id\":" + String(idEsp(b)) + ",\"on\":" + String(b.rfon) + ",\"off\":" + String(b.rfoff) + ",\"tab\":" + String(b.tab) + ",\"fab\":" + String(deFabrica(b) ? 1 : 0) + "}";
     mandarTrozo(j);
   }
   j += "],\"aps\":[";
@@ -552,6 +552,23 @@ static uint32_t restanS(unsigned long desde, unsigned long dura) {
   return dura && t < dura ? (dura - t) / 1000 + 1 : 0;
 }
 
+// Lo que se enseña de algo que solo se enciende y se apaga
+static String soloJSON(const BotonWeb& b) {
+  return ",\"t\":" + String(b.tipo) + ",\"num\":" + String(b.id) + ",\"uno\":" + (esRF(b.tipo) && !b.id && (!b.rfon || !b.rfoff || b.rfon == b.rfoff) ? "true" : "false");
+}
+// De qué tablero es, si está de vacaciones y en cuántas escenas sale (para el mapa)
+static String mandoJSON(const BotonWeb& b) {
+  String k = claveBoton(b), j;
+  if (b.tab) j += ",\"tb\":" + String(b.tab) + ",\"nt\":" + String(b.nt);
+  if (deVacaciones(k)) j += ",\"va\":1";
+  int n = escenasCon(k);
+  if (n) j += ",\"es\":" + String(n);
+  return j;
+}
+static const char* dudaDeBoton(const BotonWeb& b, uint8_t e) {
+  if (e != EST_ON && e != EST_OFF) return "";
+  return b.tipo == BOTON_ESPNOW || b.tipo == BOTON_AMBOS ? "se mandó la orden, pero el enchufe no la ha confirmado" : "es lo último que se mandó: así no llega confirmación";
+}
 void handleEstado() {
   if (!checkAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
@@ -594,15 +611,15 @@ void handleEstado() {
     primero = false;
     j += "{\"i\":" + String(i) + ",\"nombre\":\"" + jsonEscape(d.nombre) + "\",\"ip\":\"" + jsonEscape(d.ip) + "\",\"est\":\"" + est + "\"";
     if (d.usarESPNOW || solo) j += ",\"enc\":" + String(corriente);
-    if (solo) {
-      const BotonWeb& b = botones[n];
-      j += ",\"t\":" + String(b.tipo) + ",\"num\":" + String(b.id) + ",\"uno\":" + (esRF(b.tipo) && !b.id && (!b.rfon || !b.rfoff || b.rfon == b.rfoff) ? "true" : "false");
-    }
+    if (solo) j += soloJSON(botones[n]);
+    else if (n >= 0 && seSabeComoQueda(botones[n])) j += ",\"bt\":" + String(n) + ",\"bn\":\"" + jsonEscape(botones[n].nombre) + "\"";   // para encenderlo y apagarlo
+    if (n >= 0) j += mandoJSON(botones[n]);
+    if (d.ip.length() && d.activo) j += d.siempre ? ",\"vg\":1,\"smp\":1" : ",\"vg\":1";
     j += ",\"fallos\":" + String(fallosActuales[i]) + ",\"lim\":" + String(fallosNecesarios(d.maxFallos, ultimoResultado[i] == R_A_MEDIAS)) + ",\"ms\":" + String(latenciaMs[i]);
     j += ",\"disp\":" + String(totalMiradas[i] ? (int)((uint64_t)totalOK[i] * 100 / totalMiradas[i]) : -1);
     j += ",\"uok\":\"" + (tiempoUltimoOK[i] ? "hace " + formatUptime(millis() - tiempoUltimoOK[i]) : String("—")) + "\"";
     String duda;
-    if (solo) { if (e == EST_ON || e == EST_OFF) duda = botones[n].tipo == BOTON_ESPNOW || botones[n].tipo == BOTON_AMBOS ? "se mandó la orden, pero el enchufe no la ha confirmado" : "es lo último que se mandó: así no llega confirmación"; }
+    if (solo) duda = dudaDeBoton(botones[n], e);
     else if (!strcmp(est, "ok") || !strcmp(est, "medias") || !strcmp(est, "caido") || !strcmp(est, "enred")) duda = dudaDe(i);
     String sal = d.activo && d.ip.length() ? saludAviso(i) : String();
     if (sal.length()) j += ",\"sal\":\"" + jsonEscape(sal) + "\"";
@@ -612,15 +629,27 @@ void handleEstado() {
     j += ",\"metodo\":" + String(d.usarESPNOW || (d.usarRF && d.codigoRF) ? "true" : "false") + ",\"pausa\":" + String(pausaMs[i] == PAUSA_SIN_FIN ? -1L : (long)restanS(pausaDesde[i], pausaMs[i])) + (n >= 0 ? horarioJSON(botones[n]) : String()) + "}";
     mandarTrozo(j);
   }
-  // Botones encendidos que no están en 📡 Aparatos
+  // Los botones con nombre que no son el enchufe de ningún aparato. El mismo enchufe en varios tableros sale una vez
+  j += "],\"tabs\":[";
+  for (int s = 0; s < MAX_LEIDOS; s++) {
+    int t = tableroDe(s);
+    j += String(s ? "," : "") + "\"" + jsonEscape(t >= 0 ? tableros[t].nombre : "Tablero " + leidos[s].ip) + "\"";
+  }
   j += "],\"bot\":[";
-  primero = true;
-  for (int n = 0; n < numBotones; n++) {
+  std::unique_ptr<uint8_t[]> puestos(new (std::nothrow) uint8_t[MAX_BOTONES]);
+  int np = 0;
+  for (int n = 0; puestos && n < numBotones; n++) {
     const BotonWeb& b = botones[n];
+    if (deFabrica(b) || aparatoDeBoton(b) >= 0) continue;
+    bool ya = false;
+    for (int k = 0; k < np && !ya; k++) ya = mismoMando(botones[puestos[k]], b);
+    if (ya) continue;
+    puestos[np++] = n;
     uint8_t e = estadoBoton(b);
-    if ((e != EST_ON && e != EST_ON_CONF) || aparatoDeBoton(b) >= 0) continue;
-    j += String(primero ? "" : ",") + "{\"i\":" + String(n) + ",\"n\":\"" + jsonEscape(b.nombre) + "\"}";
-    primero = false;
+    j += String(np > 1 ? "," : "") + "{\"i\":" + String(n) + ",\"b\":1,\"nombre\":\"" + jsonEscape(b.nombre) + "\",\"est\":\"solo\",\"enc\":" + String(e == EST_NOSE ? 0 : e == EST_ON || e == EST_ON_CONF ? 2 : 1) + soloJSON(b);
+    String duda = dudaDeBoton(b, e);
+    if (duda.length()) j += ",\"dud\":\"" + duda + "\"";
+    j += mandoJSON(b) + horarioJSON(b) + "}";
     mandarTrozo(j);
   }
   j += "]}";

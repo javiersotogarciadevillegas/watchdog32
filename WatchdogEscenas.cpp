@@ -120,6 +120,12 @@ void cargarEscenas() {
 }
 
 // ── Hacerlas ─────────────────────────────────────────────────
+int escenasCon(const String& clave) {
+  int n = 0;
+  for (int i = 0; i < numEscenas; i++) for (int k = 0; k < escenas[i].n; k++)
+    if (String(escenas[i].a[k].cl) + ":" + String(escenas[i].a[k].cod) == clave) { n++; break; }
+  return n;
+}
 int numeroDeEscenas() { return numEscenas; }
 String nombreEscena(int i) { return i >= 0 && i < numEscenas ? escenas[i].nombre : String(); }
 
@@ -212,7 +218,7 @@ void escenasJSON(void (*manda)(String&, bool)) {
 }
 
 // Todos los botones, para elegir en 🎬 Escenas y en 🏖️ Vacaciones:
-//   "tabs":[[tablero leído, nombre]],"b":[[clave, nombre, nº en el tablero, tablero, qué pasa]]
+//   "tabs":[[tablero leído, nombre]],"b":[[clave, nombre, nº en el tablero, tablero, qué pasa, aparato con IP]]
 //   qué pasa: 1 = un solo código, 2 = enchufe de un aparato con IP, 3 = y además se vigila
 void botonesParaElegir(String& j, void (*manda)(String&, bool)) {
   j += "\"tabs\":[";
@@ -224,9 +230,9 @@ void botonesParaElegir(String& j, void (*manda)(String&, bool)) {
   j += "],\"b\":[";
   for (int n = 0; n < numBotones; n++) {
     const BotonWeb& b = botones[n];
-    int pasa = seSabeComoQueda(b) ? 0 : 1;
-    for (int q = 0; q < MAX_DISPOSITIVOS && pasa != 3; q++) if (esSuEnchufe(b, dispositivos[q])) pasa = dispositivos[q].activo ? 3 : 2;
-    j += String(n ? "," : "") + "[\"" + claveBoton(b) + "\",\"" + jsonEscape(b.nombre) + "\"," + String(b.tab) + "," + String(b.nt) + "," + String(pasa) + "]";
+    int pasa = seSabeComoQueda(b) ? 0 : 1, de = -1;
+    for (int q = 0; q < MAX_DISPOSITIVOS && pasa != 3; q++) if (esSuEnchufe(b, dispositivos[q])) { pasa = dispositivos[q].activo ? 3 : 2; de = q; }
+    j += String(n ? "," : "") + "[\"" + claveBoton(b) + "\",\"" + jsonEscape(b.nombre) + "\"," + String(b.tab) + "," + String(b.nt) + "," + String(pasa) + (de >= 0 ? ",\"" + jsonEscape(dispositivos[de].nombre.length() ? dispositivos[de].nombre : dispositivos[de].ip) + "\"" : String()) + "]";
     if (manda) manda(j, false);
   }
   j += "]";

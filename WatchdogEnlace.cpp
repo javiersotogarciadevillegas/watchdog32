@@ -120,63 +120,16 @@ static bool usadoPorOtro(const BotonWeb& b, int menos) {
   return false;
 }
 
-// El aparato i (o el título) pasa al final de la lista
-static void alFinal(int cual) {
-  int k = 0;
-  while (k < MAX_ORDEN && ordenVista[k] != cual) k++;
-  for (; k < MAX_ORDEN - 1; k++) ordenVista[k] = ordenVista[k + 1];
-  ordenVista[MAX_ORDEN - 1] = cual;
-}
-
-// Los que se crean solos van al grupo «BOTONES» (si se usan grupos), no al último que haya
-static void alGrupoBotones(int cual) {
-  bool usa = false;
-  int g = -1, libre = -1;
-  for (int k = 0; k < MAX_GRUPOS; k++) {
-    if (tituloGrupo[k].length() == 0) { if (libre < 0) libre = k; continue; }
-    usa = true;
-    if (tituloGrupo[k] == "BOTONES") g = k;
-  }
-  if (usa && g < 0 && libre >= 0) { g = libre; tituloGrupo[g] = "BOTONES"; alFinal(MAX_DISPOSITIVOS + g); }
-  alFinal(cual);
-  if (g < 0) return;
-  int p = 0;                                     // hasta el siguiente título, o el primer hueco vacío
-  while (ordenVista[p] != MAX_DISPOSITIVOS + g) p++;
-  for (p++; p < MAX_ORDEN - 1; p++) {
-    int o = ordenVista[p];
-    if (o >= MAX_DISPOSITIVOS ? tituloGrupo[o - MAX_DISPOSITIVOS].length() > 0 : !hayAparato(dispositivos[o])) break;
-  }
-  for (int k = MAX_ORDEN - 1; k > p; k--) ordenVista[k] = ordenVista[k - 1];
-  ordenVista[p] = cual;
-}
-
-// Crea lo que falte a un lado y a otro. Devuelve cuántas cosas ha creado.
+// Cada aparato con enchufe tiene su botón: crea los que falten y dice cuántos. Al revés no:
+// desde la v4.8 los botones no crean aparatos, en 📡 Aparatos solo está lo que pone el usuario.
 int enlazarTodo() {
   int creados = 0;
-  bool orden = false, botonesNuevos = false;
+  bool botonesNuevos = false;
   // Si un aparato con IP ha tomado el enchufe de uno sin IP, eran el mismo
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     if (dispositivos[i].ip.length() || !conEnchufe(dispositivos[i])) continue;
     int n = botonDeAparato(dispositivos[i]);
     if (n >= 0 && dispositivos[aparatoDeBoton(botones[n])].ip.length()) ponerAparato(i, vacio());
-  }
-  int libres = 0;
-  for (int i = 0; i < MAX_DISPOSITIVOS; i++) libres += !hayAparato(dispositivos[i]);
-  for (int n = 0; n < numBotones; n++) {
-    const BotonWeb& b = botones[n];
-    if (deFabrica(b) || !conEnchufe(b) || aparatoDeBoton(b) >= 0) continue;
-    if (b.tab && libres <= 10) continue;         // sitio para los que pongas tú; desde 🎛️ Botones funciona igual
-    libres--;
-    int i = 0;
-    while (i < MAX_DISPOSITIVOS && hayAparato(dispositivos[i])) i++;
-    if (i == MAX_DISPOSITIVOS) { anadirLog(b.nombre, "⚠️ No cabe en 📡 Aparatos: ya hay " + String(MAX_DISPOSITIVOS)); break; }
-    Dispositivo d = vacio();
-    d.nombre = b.nombre;
-    ponerEnchufe(d, b);
-    if (!ponerAparato(i, d)) anadirLog(d.nombre, "❌ No se ha podido guardar en la memoria: se perderá al reiniciar");
-    alGrupoBotones(i);
-    orden = true;
-    creados++;
   }
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) {
     const Dispositivo& d = dispositivos[i];
@@ -196,7 +149,6 @@ int enlazarTodo() {
     botonesNuevos = true;
     creados++;
   }
-  if (orden) guardarOrdenNVS();
   if (botonesNuevos) guardarBotonesNVS();
   return creados;
 }
@@ -223,7 +175,7 @@ void enlazarAlArrancar() {
     }
   }
   int c = enlazarTodo();
-  if (c) anadirLog("SISTEMA", "🔗 Aparatos y botones unidos: " + String(c) + " que faltaban");
+  if (c) anadirLog("SISTEMA", "🔗 Botones creados para tus aparatos: " + String(c));
   if (primera && p.begin("wdestado", false)) { p.putBool("unidos", true); p.end(); }
 }
 
@@ -299,7 +251,9 @@ void aparatoCambiado(int i, const Dispositivo& antes) {
   bool suyo = n >= 0 && (antes.ip.length() == 0 || botones[n].nombre == nombreBoton(antes));
   bool cambio = false;
   if (suyo && !mismoEnchufe(d, botones[n]) && !usadoPorOtro(botones[n], i)) {
-    if (!conEnchufe(d)) { for (; n >= 0; n = botonDeAparato(antes)) quitarBoton(n); }   // quitado, de todos los tableros
+    if (!conEnchufe(d)) {                                            // quitado: su botón solo si se hizo para él
+      if (antes.ip.length()) for (int k = numBotones - 1; k >= 0; k--) if (!botones[k].tab && mismoEnchufe(antes, botones[k]) && botones[k].nombre == nombreBoton(antes)) quitarBoton(k);
+    }
     else if (botones[n].tab) {}                                      // el del tablero no se toca: manda el tablero
     else if (botonDeAparato(d) >= 0) quitarBoton(n);                 // ya hay uno con el nuevo
     else ponerEnchufe(botones[n], d);                                // otro número o código

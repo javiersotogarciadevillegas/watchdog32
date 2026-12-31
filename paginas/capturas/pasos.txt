@@ -2,11 +2,12 @@ Los pasos de cada captura de la ayuda: qué se señala || título || explicació
 Las pantallas (pantallas.html) son las del programa, congeladas, con una casa inventada.
 
 # panel | La parte de arriba del Panel
-.nav || El menú || Son todas las pantallas. Está en todas ellas, así que nunca te quedas sin salida. Lo que más vas a usar es Panel, Botones y Escenas.
+.nav || El menú || Son todas las pantallas. Está en todas ellas, así que nunca te quedas sin salida. Lo que más vas a usar es Panel y Escenas.
 #barra || La barra de datos || La IP del Watchdog, su WiFi con la señal, el canal, cuánto lleva encendido y la versión. Si el canal cambia, los enchufes ESP-NOW tienen que estar en el mismo. Con sensor, sale también la temperatura.
 #frase || La casilla de órdenes || Escribe o dicta una frase, como «apaga el botón 15», y pulsa Hacerlo. En el PC, haz clic dentro y pulsa Windows y H para hablar.
 #esc || Tus escenas || Un botón azul por cada escena. Al pulsarlo la hace en ese momento, tenga hora puesta o no. Mientras la hace, dice por dónde va.
-.card:has(#pausaTxt) || Pausar todo || Para la vigilancia de todos los aparatos un rato. Hazlo antes de grabar una cámara o de desenchufar algo: así no le corta la corriente a medias.
+.card:has(#pausaTxt) || Pausar todo || Mientras dura, el Watchdog no toca nada por su cuenta. Gana a todo lo demás. Hazlo antes de grabar una cámara o de desenchufar algo.
+#filtro || Buscar y añadir || Busca por nombre, IP o número de botón, o enseña solo una parte. Aquí están también el mapa y Añadir aparato.
 label:has(#porip) || Ordenar por IP || Marcada, los aparatos salen por su IP. Sin marcar, salen en tu orden y los puedes arrastrar. Tu orden no se pierde al marcarla.
 
 # cuadro | Los cuadros del Panel, uno por aparato
@@ -15,12 +16,10 @@ label:has(#porip) || Ordenar por IP || Marcada, los aparatos salen por su IP. Si
 #aps .ap >> nth=1 >> dl || Los datos || Si tiene corriente, cuánto tarda en contestar, cuántas veces contesta, cuántas la ha reiniciado y si el dato es seguro.
 #aps .ap >> nth=1 >> .hor || Su horario || Aparece solo si le has puesto uno. Aquí, encendida de 8 de la mañana a medianoche.
 #aps .ap >> nth=1 >> button:has-text("Reiniciar") || Reiniciar || Corta la corriente, espera y la devuelve. Pregunta antes. Úsalo la primera vez para ver que ese enchufe es el suyo.
-#aps .ap >> nth=1 >> button:has-text("Pausar") || Pausar solo este || Deja de vigilarlo el tiempo que elijas, hasta 7 días, o hasta que tú lo quites.
-#aps .ap >> nth=1 >> button:has-text("Horario") || Horario || Abre su horario y su temporizador.
-#aps .ap >> nth=1 >> button:has-text("Comprobar") || Comprobar ahora || Lo mira en ese momento de varias maneras y te dice qué ha encontrado, también su MAC. No reinicia nada.
+#aps .ap >> nth=1 >> button:has-text("Ajustes") || Ajustes || Todo lo suyo en un solo cuadro. También se abre tocando su nombre.
 #aps .ap >> nth=3 >> small.malo || Sin enchufe || El router no tiene enchufe apuntado. Se puede vigilar y avisar, pero no reiniciar.
-#aps .ap >> nth=4 >> .e || Sin IP, en azul || Una lámpara no tiene IP. Azul es encendida; gris, apagada. Se sabe por su enchufe.
-#aps .ap >> nth=4 >> button.gordo || Encender o apagar || Un solo botón que hace lo contrario de como está ahora.
+#luces .ap >> nth=0 >> .e || Sin IP, en azul || Una lámpara no tiene IP. Azul es encendida; gris, apagada. Se sabe por su enchufe.
+#luces .ap >> nth=0 >> button.gordo || Encender o apagar || Un solo botón que hace lo contrario de como está ahora.
 
 # aparatos | La lista de Aparatos
 #poripya || Ordenar por IP || Los coloca por IP de una vez. Respeta los grupos, pero borra el orden que tuvieras a mano dentro de cada uno. Te pregunta antes.
@@ -215,3 +214,20 @@ button:has-text("GUARDAR Y") || Guardar || Se reinicia y empieza a copiar. Apara
 
 # reservaprin | En el principal: arriba, en el Panel
 #barra || Reserva || Al final pone la IP del de reserva y que está pendiente.
+
+# ajustes | Los ajustes de una cosa
+dialog .resumen >> nth=0 || Quién manda ahora || Te dice de un vistazo quién está decidiendo en esta cosa.
+dialog .acc || Hacer algo ahora || Encender, apagar, temporizador o pausa. Se hace en el momento, sin guardar.
+dialog select[aria-label="Cómo tiene que estar"] || Cómo tiene que estar || Como tú lo dejes, siempre encendido, siempre apagado o con un horario.
+dialog label:has-text("Prioritario: toques") || Prioritario || Toques lo que toques, manda esto. Solo le gana la pausa.
+dialog details:has-text("Qué hace cada escena") || Sus escenas || Qué hace cada escena con esta cosa. Se cambia aquí mismo.
+dialog details:has-text("como si hubiera gente") || Sus vacaciones || Si se enciende sola en vacaciones, y a qué horas.
+dialog summary:has-text("Qué es") || Su nombre y su IP || Si es una cámara, escribe aquí su IP y podrá vigilarla.
+dialog summary:has-text("Vigilar") || Vigilar || Si comprueba que funciona y la reinicia cuando se cuelga.
+dialog .pie || Guardar || Nada de lo que cambies en los apartados vale hasta que lo pulsas.
+
+# mapa | El mapa: quién manda en cada cosa
+#mapa .leyenda || Los dibujos || El punto azul es encendido, el hueco apagado, y el rombo rojo no contesta. El ojo, que se vigila.
+#mapa .rama >> nth=0 >> .jefe || Quién manda || De arriba abajo, del que más manda al que menos. El número es cuántas cosas lleva.
+#mapa .rama >> nth=0 >> .nodo >> nth=0 || Lo que controla || Tócalo y se abren sus ajustes.
+#mapa .rama:has-text("Tú") >> .jefe || Tú || Todo lo que no tiene ninguna regla: se queda como en la última orden.

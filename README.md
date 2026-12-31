@@ -21,6 +21,10 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v4.8:** 📡 **En Aparatos, solo lo tuyo.** Los botones ya no crean aparatos solos: lámparas y soldadores se quedan en 🎛️ Botones, con su horario, sus escenas y sus vacaciones. En 👁️ Qué se vigila salen también los botones sin ficha: al escribirles una IP se les hace. 🗑️ Papelera en cada fila de Aparatos, «Quitar los que no tienen IP» y «Quitar todos». Quitar un aparato ya no borra los botones de los tableros. En Vacaciones, un botón atenuado dice de qué aparato es su enchufe. En la 📖 Ayuda, 👑 Quién manda más, con un diagrama de flechas.
+
+🏠 **Todo en una sola lista.** El menú ya no tiene Aparatos, Botones ni Qué se vigila: el Panel lo enseña todo y, al tocar una cosa, **⚙️ Ajustes** reúne lo suyo (encender, horario, siempre encendido o apagado, pausa, escenas, vacaciones y vigilancia). Las tres páginas siguen abajo, en 🧰 Herramientas. 👑 **Prioritario:** esa regla gana a todo menos a la pausa. 🗺️ **Mapa** de quién manda ahora en cada cosa. ⏸️ Un solo botón de pausar todo.
+
 **v4.7:** 🗄️ **Sitio para guardar.** Al guardar una escena podía salir «No se ha podido guardar en la memoria»: la memoria de ajustes del ESP32 solo tiene 20 KB y la comparten aparatos, luces, horarios, cuentas de Salud y escenas. Escenas, vacaciones, luces y cuentas de Salud van ahora a la flash (`WatchdogCajon.cpp`), cada una en su sitio y con copia de lo anterior por si se va la luz al guardar. Lo que ya estaba guardado se pasa solo al arrancar. 🩺 Salud dice cuánto está ocupada la memoria de ajustes. El registro pasa de unos 240 sucesos a unos 170.
 
 **v4.6:** ✈️ **Memoria para Telegram.** La conexión segura pide unos 53-58 KB y con 91 KB «libres» no salía: unos 36 de esos solo valen para números enteros. Se liberan unos 20 KB (listas que solo se usan un momento y un certificado cada vez, no tres). El error y 🩺 Salud dicen ahora la memoria que vale de verdad. En la 📖 Ayuda, montar el Watchdog de reserva paso a paso, con sus pantallas.

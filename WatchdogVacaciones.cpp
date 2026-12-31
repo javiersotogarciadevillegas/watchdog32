@@ -39,7 +39,7 @@ bool vacacionesActivas() { return enMarcha(); }
 // Mientras dura, el horario normal de esa luz no cuenta
 bool deVacaciones(const String& clave) {
   if (!activo) return false;
-  for (int i = 0; i < numLuz; i++) if (String(luz[i].cl) + ":" + String(luz[i].cod) == clave) return true;
+  for (int i = 0; i < numLuz; i++) if (String(luz[i].cl) + ":" + String(luz[i].cod) == clave) return !esPrioritario(luz[i].cl, luz[i].cod);
   return false;
 }
 
@@ -260,7 +260,7 @@ void atenderVacaciones() {
     LuzVaca& l = luz[i];
     int q = tocaLuz(l, ya), n = botonDe(l);
     bool toca = l.hecho != q ? !l.fallos || millis() - l.intento > 60000UL << min((int)l.fallos, 5) : l.repetir && millis() - l.intento > 60000UL;
-    if (n < 0 || !toca) continue;
+    if (n < 0 || !toca || esPrioritario(l.cl, l.cod)) continue;      // 👑 manda su regla
     bool conf = false;
     String aviso;
     origenOrden = "por el modo vacaciones";

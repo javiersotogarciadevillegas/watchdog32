@@ -73,6 +73,8 @@ static int buscar(uint8_t cl, uint32_t cod) {
   return -1;
 }
 
+bool esPrioritario(uint8_t cl, uint32_t cod) { int i = buscar(cl, cod); return i >= 0 && (horarios[i].modo & H_PRIORITARIO); }
+
 // "0:15" → clave
 static bool leerClave(const String& k, uint8_t& cl, uint32_t& cod) {
   int p = k.indexOf(':');
@@ -96,7 +98,7 @@ static bool guardar() {
 }
 
 static bool vale(const Horario& h) {
-  return h.cl <= 3 && h.cod && h.modo < 16 && h.de < 1440 && h.a <= 1440 && h.dias < 128 && h.hecho <= 2 && h.tOn <= 1 && (!(h.modo & H_HAY) || (h.dias && h.de != h.a));
+  return h.cl <= 3 && h.cod && h.modo < 32 && h.de < 1440 && h.a <= 1440 && h.dias < 128 && h.hecho <= 2 && h.tOn <= 1 && (!(h.modo & H_HAY) || (h.dias && h.de != h.a));
 }
 
 static void quitarHueco(int i) {
@@ -144,7 +146,7 @@ void ponerHorarios(const String& texto) {
     int fin = texto.indexOf(';', ini);
     if (fin < 0) fin = texto.length();
     unsigned long cl, cod, modo, de, a, dias;
-    if (sscanf(texto.substring(ini, fin).c_str(), "%lu:%lu:%lu:%lu:%lu:%lu", &cl, &cod, &modo, &de, &a, &dias) == 6 && cl <= 3 && modo < 16 && de < 1440 && a <= 1440 && dias < 128) {
+    if (sscanf(texto.substring(ini, fin).c_str(), "%lu:%lu:%lu:%lu:%lu:%lu", &cl, &cod, &modo, &de, &a, &dias) == 6 && cl <= 3 && modo < 32 && de < 1440 && a <= 1440 && dias < 128) {
       Horario h = {};
       h.cl = cl; h.cod = cod; h.modo = modo; h.de = de; h.a = a; h.dias = dias; h.hecho = 2;
       if (vale(h) && buscar(h.cl, h.cod) < 0) { marcha[numHorarios] = Marcha(); horarios[numHorarios++] = h; }
@@ -359,7 +361,8 @@ static String acabar() {
 // v = "modo,de,a,dias"; modo 0 lo quita. claves = "0:15,1:9188...": el mismo horario para todas
 String cambiarHorario(const String& claves, const String& v) {
   unsigned modo, de, a, dias;
-  if (sscanf(v.c_str(), "%u,%u,%u,%u", &modo, &de, &a, &dias) != 4 || modo > 15 || de >= 1440 || a > 1440 || dias > 127) return "Datos no válidos";
+  if (sscanf(v.c_str(), "%u,%u,%u,%u", &modo, &de, &a, &dias) != 4 || modo > 31 || de >= 1440 || a > 1440 || dias > 127) return "Datos no válidos";
+  if (modo & H_PRIORITARIO) modo |= H_OBLIGATORIO;
   if (a == 0) a = 1440;                                         // «hasta las 00:00» es hasta medianoche
   if ((modo & H_HAY) && !dias) return "Marca al menos un día";
   if ((modo & H_HAY) && de == a) return "La hora de empezar y la de acabar no pueden ser la misma";
@@ -381,6 +384,7 @@ String cambiarHorario(const String& claves, const String& v) {
       Horario& h = horarios[i];
       bool habia = h.modo;
       h.modo = modo & H_HAY ? modo : 0; h.de = de; h.a = a; h.dias = dias;
+      if (h.modo & H_PRIORITARIO) h.tFin = 0;       // 👑 ni el temporizador
       marcha[i] = Marcha();
       // Obligatorio: se pone bien ahora mismo. Si no, empieza en el próximo cambio de hora
       int q = toca(h, horaYa());
@@ -401,6 +405,7 @@ String ponerTemporizador(const String& clave, bool on, int minutos, String& avis
   String error = preparar(clave, i, n);
   if (error.length()) return error;
   Horario& h = horarios[i];
+  if (minutos && (h.modo & H_PRIORITARIO)) return "Está en 👑 Prioritario y manda su regla. Quítale esa marca antes de ponerle un temporizador";
   h.tOn = on;
   h.tFin = minutos ? ya + minutos * 60UL : 0;
   marcha[i].espera = 0;
