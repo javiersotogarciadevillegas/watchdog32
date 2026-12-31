@@ -14,8 +14,9 @@ uint32_t registroHuecos();
 bool     registroLeer(uint32_t n, RegistroFlash& r);
 void     registroBorrar();
 
-// La zona de ficheros tiene 32 sectores de 4 KB: registro, foto del panel y botones copiados
-#define SECTORES_REGISTRO 15
+// La zona de ficheros tiene 32 sectores de 4 KB: registro, escenas y vacaciones, foto del panel y botones copiados
+#define SECTORES_REGISTRO 11        // hasta la v4.6 eran 15
+#define SECTORES_CAJON    4
 #define FOTO_MAX          40960
 uint32_t fotoInfo(uint32_t* huella);
 bool     fotoLeer(uint32_t desde, uint8_t* b, uint32_t n);

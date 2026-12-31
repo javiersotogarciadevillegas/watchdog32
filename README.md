@@ -12,7 +12,7 @@ Vigilante de red autónomo. Su misión es comprobar que tus dispositivos (cámar
 - **Nunca deja un aparato apagado:** si se va la luz a mitad de un reinicio, al volver le devuelve la corriente.
 - **⬆️ Actualizar desde el navegador** (`/update`). Rechaza el programa de una cámara.
 - **Panel nuevo** con botones 🔄 Reiniciar y ⏸️ Pausar, y cuadros de texto más anchos.
-- **✈️ Avisos por Telegram** (opcional) y registro que se conserva al reiniciar (unos 240 sucesos, se puede descargar).
+- **✈️ Avisos por Telegram** (opcional) y registro que se conserva al reiniciar (unos 170 sucesos, se puede descargar).
 - Se puede vigilar por página web, por ping o por puerto, y poner un código RF distinto para encender.
 
 La configuración de la versión anterior se conserva, y las copias `.json` antiguas se pueden importar.
@@ -20,6 +20,8 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 **v2.0.1:** botones ➕ Añadir aparato (en el panel y en 📡 Aparatos) y 🗑️ Quitar.
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
+
+**v4.7:** 🗄️ **Sitio para guardar.** Al guardar una escena podía salir «No se ha podido guardar en la memoria»: la memoria de ajustes del ESP32 solo tiene 20 KB y la comparten aparatos, luces, horarios, cuentas de Salud y escenas. Escenas, vacaciones, luces y cuentas de Salud van ahora a la flash (`WatchdogCajon.cpp`), cada una en su sitio y con copia de lo anterior por si se va la luz al guardar. Lo que ya estaba guardado se pasa solo al arrancar. 🩺 Salud dice cuánto está ocupada la memoria de ajustes. El registro pasa de unos 240 sucesos a unos 170.
 
 **v4.6:** ✈️ **Memoria para Telegram.** La conexión segura pide unos 53-58 KB y con 91 KB «libres» no salía: unos 36 de esos solo valen para números enteros. Se liberan unos 20 KB (listas que solo se usan un momento y un certificado cada vez, no tres). El error y 🩺 Salud dicen ahora la memoria que vale de verdad. En la 📖 Ayuda, montar el Watchdog de reserva paso a paso, con sus pantallas.
 

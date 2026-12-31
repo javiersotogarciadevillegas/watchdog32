@@ -84,14 +84,7 @@ static String leer(const String& texto, Escena* l, int& n) {
 }
 
 static bool guardar() {
-  Preferences p;
-  if (!p.begin("wdestado", false)) return false;
-  String t = escenasTexto();
-  bool ok = true;
-  if (t.length()) ok = p.putString("escenas", t) == t.length();
-  else if (p.isKey("escenas")) ok = p.remove("escenas");
-  p.end();
-  return ok;
+  return cajonPonTexto(CAJON_ESCENAS, "escenas", escenasTexto());
 }
 
 // Todo o nada: si algo no vale, se quedan las que había
@@ -116,18 +109,14 @@ String cambiarEscenas(const String& texto) {
   if (cual >= 0) return "Se está haciendo una escena. Espera unos segundos";
   String error = poner(texto);
   if (error.length()) return error;
-  return guardar() ? "" : "No se ha podido guardar en la memoria";
+  return guardar() ? "" : "No se ha podido guardar: apaga y enciende el Watchdog y prueba otra vez";
 }
 void ponerEscenas(const String& texto) { if (poner(texto).length()) poner(""); guardar(); }
 
 void cargarEscenas() {
   numEscenas = 0;
   cual = -1;
-  Preferences p;
-  if (!p.begin("wdestado", true)) return;
-  String t = p.getString("escenas", "");
-  p.end();
-  poner(t);
+  poner(cajonTexto(CAJON_ESCENAS, "escenas"));
 }
 
 // ── Hacerlas ─────────────────────────────────────────────────

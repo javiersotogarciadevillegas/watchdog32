@@ -233,18 +233,14 @@ static void guardar() {
   Preferences p;
   if (!p.begin("wdestado", false)) return;
   if (p.isKey("sincro")) p.remove("sincro");     // el de las versiones 2.5 a 3.2, que iba por número de botón
-  if (p.putBytes("luces", &mem, largo) == largo) guardada = r;
   p.end();
+  if (cajonGuardar(CAJON_LUCES, "wdestado", "luces", &mem, largo)) guardada = r;
 }
 
 // Después de cargarBotonesNVS()
 void cargarSincro() {
   memset(&mem, 0, sizeof(mem));
-  Preferences p;
-  if (!p.begin("wdestado", true)) return;
-  size_t largo = p.isKey("luces") ? p.getBytesLength("luces") : 0;
-  if (largo >= offsetof(Recuerdo, luz) && largo <= sizeof(mem)) p.getBytes("luces", &mem, largo);
-  p.end();
+  size_t largo = cajonLeer(CAJON_LUCES, "wdestado", "luces", &mem, sizeof(mem));
   if (offsetof(Recuerdo, luz) + mem.n * sizeof(mem.luz[0]) != largo) memset(&mem, 0, sizeof(mem));
   guardada = resumen(largo);
   for (int i = 0; i < 256; i++) estadoID[i] = mem.id[i] <= EST_ON ? mem.id[i] : (uint8_t)EST_NOSE;

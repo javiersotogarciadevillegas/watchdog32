@@ -91,11 +91,7 @@ String vacacionesTexto() {
 }
 
 static bool guardar() {
-  Preferences p;
-  if (!p.begin("wdestado", false)) return false;
-  bool ok = p.putString("vaca", vacacionesTexto()) > 0;
-  p.end();
-  return ok;
+  return cajonPonTexto(CAJON_VACACIONES, "vaca", vacacionesTexto());
 }
 
 static bool leer(const String& texto, LuzVaca* l, int& n, unsigned long* cab) {
@@ -142,10 +138,7 @@ void ponerVacaciones(const String& texto) {       // de la copia de seguridad
 
 void cargarVacaciones() {
   numLuz = 0; activo = false; mueve = 20; semilla = hasta = 0;
-  Preferences p;
-  if (!p.begin("wdestado", true)) return;
-  String t = p.getString("vaca", "");
-  p.end();
+  String t = cajonTexto(CAJON_VACACIONES, "vaca");
   int n; unsigned long cab[4];
   Borrador bo(hazBorrador());
   LuzVaca* l = bo.get();
@@ -196,7 +189,7 @@ String activarVacaciones(bool on, int dias) {
     if (!horaYa()) return "Todavía no sé qué día es. Prueba en un minuto";
     if (numLuz) hasta = finEn(dias);
   }
-  if (on == activo && !(on && !enMarcha())) return dias && !guardar() ? "No se ha podido guardar en la memoria" : "";
+  if (on == activo && !(on && !enMarcha())) return dias && !guardar() ? "No se ha podido guardar: apaga y enciende el Watchdog y prueba otra vez" : "";
   if (on && !numLuz) return "Primero elige las luces en 🏖️ Vacaciones";
   if (on) {
     if (hasta && horaYa() >= hasta) hasta = 0;    // la fecha de otras vacaciones
@@ -205,7 +198,7 @@ String activarVacaciones(bool on, int dias) {
     for (int i = 0; i < numLuz; i++) luz[i].hecho = -1;
     anadirLog("VACACIONES", "🏖️ Modo vacaciones puesto, con " + String(numLuz) + (numLuz == 1 ? " luz" : " luces"));
   } else acabar("");
-  return guardar() ? "" : "No se ha podido guardar en la memoria";
+  return guardar() ? "" : "No se ha podido guardar: apaga y enciende el Watchdog y prueba otra vez";
 }
 
 // Desde la web: v = "activo,mueve,último día (2027-01-10), +10 (diez días) o vacío;cl:cod:de:a:de:a;..."
@@ -251,7 +244,7 @@ String cambiarVacaciones(const String& v) {
   }
   poner(l, n, cab);
   if (activo && !antes) anadirLog("VACACIONES", "🏖️ Modo vacaciones puesto, con " + String(n) + (n == 1 ? " luz" : " luces"));
-  return guardar() ? "" : "No se ha podido guardar en la memoria";
+  return guardar() ? "" : "No se ha podido guardar: apaga y enciende el Watchdog y prueba otra vez";
 }
 
 // En loop(): como mucho una orden cada vez

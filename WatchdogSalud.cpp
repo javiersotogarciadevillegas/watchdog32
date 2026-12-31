@@ -75,40 +75,33 @@ void saludMirado(int i, bool bien) { CuentaDia& c = cuenta(i); c.miradas = mas1(
 void saludReinicio(int i)          { CuentaDia& c = cuenta(i); c.reinicios = mas1((uint8_t)c.reinicios); hayQueGuardar = true; }
 
 // ── Guardar: solo los aparatos que tienen algo apuntado ──────
-static void guardarCuentas(const char* clave, const CuentaDia* c, uint32_t desde) {
+static void guardarCuentas(int cajon, const char* clave, const CuentaDia* c, uint32_t desde) {
   std::unique_ptr<uint8_t[]> caja(new (std::nothrow) uint8_t[CAJA]);
   uint8_t* b = caja.get();
   if (!b) return;
   size_t n = 4;
   memcpy(b, &desde, 4);
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (c[i].quien) { b[n++] = i; memcpy(b + n, &c[i], sizeof(CuentaDia)); n += sizeof(CuentaDia); }
-  Preferences p;
-  if (!p.begin("wdsalud", false)) return;
-  p.putBytes(clave, b, n);
-  p.end();
+  cajonGuardar(cajon, "wdsalud", clave, b, n);
 }
 
-static void cargarCuentas(const char* clave, CuentaDia* c, uint32_t& desde) {
+static void cargarCuentas(int cajon, const char* clave, CuentaDia* c, uint32_t& desde) {
   std::unique_ptr<uint8_t[]> caja(new (std::nothrow) uint8_t[CAJA]);
   uint8_t* b = caja.get();
   memset(c, 0, sizeof(CuentaDia) * MAX_DISPOSITIVOS);
   desde = 0;
   if (!b) return;
-  Preferences p;
-  if (!p.begin("wdsalud", true)) return;
-  size_t n = p.isKey(clave) ? p.getBytesLength(clave) : 0;
+  size_t n = cajonLeer(cajon, "wdsalud", clave, b, CAJA);
   if (n >= 4 && n <= CAJA && (n - 4) % (1 + sizeof(CuentaDia)) == 0) {
-    p.getBytes(clave, b, n);
     memcpy(&desde, b, 4);
     for (size_t k = 4; k < n; k += 1 + sizeof(CuentaDia)) if (b[k] < MAX_DISPOSITIVOS) memcpy(&c[b[k]], b + k + 1, sizeof(CuentaDia));
   }
-  p.end();
 }
 
 void cargarSalud() {
   for (int i = 0; i < MAX_DISPOSITIVOS; i++) if (datos[i]) *datos[i] = Ahora();
-  cargarCuentas("hoy", hoy, hoyDesde);
-  cargarCuentas("ayer", ayer, ayerDesde);
+  cargarCuentas(CAJON_HOY, "hoy", hoy, hoyDesde);
+  cargarCuentas(CAJON_AYER, "ayer", ayer, ayerDesde);
   Preferences p;
   if (!p.begin("wdsalud", true)) return;
   parteActivo = p.getBool("parte", false);
@@ -327,14 +320,14 @@ void atenderParte() {
     ayerDesde = hoyDesde;
     memset(hoy, 0, sizeof(hoy));
     hoyDesde = ya;
-    guardarCuentas("ayer", ayer, ayerDesde);
+    guardarCuentas(CAJON_AYER, "ayer", ayer, ayerDesde);
     hayQueGuardar = true;
     if (parteActivo) avisarSiempre(parteTexto(true));
   }
   if ((hayQueGuardar && millis() - guardado > 60000UL) || millis() - guardado > 3600000UL) {
     guardado = millis();
     hayQueGuardar = false;
-    guardarCuentas("hoy", hoy, hoyDesde);
+    guardarCuentas(CAJON_HOY, "hoy", hoy, hoyDesde);
   }
 }
 

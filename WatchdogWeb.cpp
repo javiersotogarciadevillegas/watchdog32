@@ -673,7 +673,7 @@ void handleApiSalud() {
   if (!checkAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
   empezarJSON();
-  String j = "{\"hoy\":\"" + saludDesde(false) + "\",\"ayer\":\"" + saludDesde(true) + "\",\"mem\":[" + String(memoriaLibre() / 1024) + "," + String(memoriaMinima() / 1024) + "],\"up\":\"" + formatUptime(millis()) + "\",\"parte\":" + String(parteActivo ? "true" : "false") + ",\"hora\":" + String(parteHora) +
+  String j = "{\"hoy\":\"" + saludDesde(false) + "\",\"ayer\":\"" + saludDesde(true) + "\",\"mem\":[" + String(memoriaLibre() / 1024) + "," + String(memoriaMinima() / 1024) + "],\"aj\":" + String(ajustesOcupados()) + ",\"up\":\"" + formatUptime(millis()) + "\",\"parte\":" + String(parteActivo ? "true" : "false") + ",\"hora\":" + String(parteHora) +
              ",\"tg\":" + String(cfgTgToken.length() >= 20 && cfgTgChat.length() >= 3 ? "true" : "false") + ",\"txt\":\"" + jsonLineas(parteTexto(false)) + "\",\"aps\":[";
   bool primero = true;
   for (int k = 0; k < MAX_ORDEN; k++) {

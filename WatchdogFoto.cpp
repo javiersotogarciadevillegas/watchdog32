@@ -6,7 +6,7 @@
 #include <esp_partition.h>
 #include <string.h>
 
-#define INICIO_FOTO   (SECTORES_REGISTRO * 4096)
+#define INICIO_FOTO   ((SECTORES_REGISTRO + SECTORES_CAJON) * 4096)
 #define SECTORES_FOTO 11
 #define MARCA_FOTO    0x4F544F46UL
 

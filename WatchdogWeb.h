@@ -14,7 +14,7 @@
 #include <new>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v4.6"
+#define VERSION_WD      "v4.7"
 #define FECHA_WD        "31/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -476,6 +476,14 @@ const char* certificadosTelegram();
 bool     otroCertificado(int fallo);
 uint32_t memoriaLibre();                                    // la que vale para todo, no la de ESP.getFreeHeap()
 uint32_t memoriaMinima();
+// 🗄️ Lo que no cabe en la memoria de ajustes (WatchdogCajon.cpp)
+enum { CAJON_ESCENAS, CAJON_VACACIONES, CAJON_LUCES, CAJON_HOY, CAJON_AYER, N_CAJONES };
+#define MAX_CAJON 4080
+bool   cajonGuardar(int c, const char* zona, const char* clave, const void* d, size_t n);
+size_t cajonLeer(int c, const char* zona, const char* clave, void* d, size_t cabe);   // 0 = no hay nada
+bool   cajonPonTexto(int c, const char* clave, const String& t);
+String cajonTexto(int c, const char* clave);
+int    ajustesOcupados();                                   // en tanto por ciento
 #define MEMORIA_TELEGRAM 60000                              // lo que pide una conexión segura (medido: 53 KB con un certificado, y lo que gasta el WiFi al recibir)
 // 🎤 App de voz (WatchdogVoz.cpp)
 extern bool cfgVoz;

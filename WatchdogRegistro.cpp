@@ -1,6 +1,6 @@
 // ============================================================
 // 📋 REGISTRO QUE NO SE PIERDE AL REINICIAR
-// Guarda los últimos 240 sucesos en la zona de ficheros de la flash (partición
+// Guarda los últimos 176 sucesos en la zona de ficheros de la flash (partición
 // "spiffs", que el Watchdog no usaba). Cada suceso ocupa 256 bytes fijos y se
 // escribe dando vueltas: el más nuevo pisa al más viejo.
 // (Se hace así, sin LittleFS, porque LittleFS no cabía en el programa.)
