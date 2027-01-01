@@ -257,6 +257,71 @@ void ponerTitulos(const String& lista) {
   for (; g < MAX_GRUPOS; g++) tituloGrupo[g] = "";
 }
 
+// ── 🏷️ Los títulos, desde el Panel ───────────────────────────
+static int sitioDe(int v) { int k = 0; while (k < MAX_ORDEN - 1 && ordenVista[k] != v) k++; return k; }
+static bool esTitulo(int k) { return ordenVista[k] >= MAX_DISPOSITIVOS && tituloGrupo[ordenVista[k] - MAX_DISPOSITIVOS].length(); }
+
+// Pasa los sitios [a, b) a que empiecen donde ahora está «pon»
+static void moverTramo(int a, int b, int pon) {
+  uint8_t t[MAX_ORDEN];
+  int n = 0;
+  for (int k = 0; k <= MAX_ORDEN; k++) {
+    if (k == pon) for (int q = a; q < b; q++) t[n++] = ordenVista[q];
+    if (k < MAX_ORDEN && (k < a || k >= b)) t[n++] = ordenVista[k];
+  }
+  memcpy(ordenVista, t, sizeof(ordenVista));
+}
+
+static int finDeGrupo(int k) { for (k++; k < MAX_ORDEN && !esTitulo(k); k++); return k; }
+
+// que: nuevo (titulo), nombre (g, titulo), quitar (g), mueve (g, v = -1 sube, 1 baja), mete (el aparato v en g; -1 = sin grupo)
+String cambiarGrupo(const String& que, int g, int v, String titulo, int* cual) {
+  titulo = limpiarTexto(titulo);
+  titulo.replace("|", " ");
+  titulo.trim();
+  if (que == "nuevo" || que == "nombre") {
+    if (titulo.length() == 0) return "Escribe un título";
+    if (titulo.length() > 72) return "Ese título es demasiado largo";
+  }
+  if (que == "nuevo") {
+    for (g = 0; g < MAX_GRUPOS && tituloGrupo[g].length(); g++);
+    if (g == MAX_GRUPOS) return "Ya tienes " + String(MAX_GRUPOS) + " títulos, que es el máximo. Quita alguno";
+    tituloGrupo[g] = titulo;
+    int k = sitioDe(MAX_DISPOSITIVOS + g);
+    moverTramo(k, k + 1, MAX_ORDEN);               // al final: así no se queda con los aparatos de otro
+  } else if (que == "mete" && g < 0) {
+    int k = sitioDe(v), p = 0;
+    while (p < MAX_ORDEN && !esTitulo(p)) p++;
+    moverTramo(k, k + 1, p);
+  } else {
+    if (g < 0 || g >= MAX_GRUPOS || tituloGrupo[g].length() == 0) return "Ese título ya no está: recarga la página";
+    int k = sitioDe(MAX_DISPOSITIVOS + g), f = finDeGrupo(k);
+    if (que == "nombre") tituloGrupo[g] = titulo;
+    else if (que == "quitar") tituloGrupo[g] = "";
+    else if (que == "mete") { int a = sitioDe(v); moverTramo(a, a + 1, f); }
+    else if (que == "mueve" && v > 0) { if (f < MAX_ORDEN) moverTramo(k, f, finDeGrupo(f)); }
+    else if (que == "mueve") { int a = k - 1; while (a >= 0 && !esTitulo(a)) a--; if (a >= 0) moverTramo(k, f, a); }
+    else return "Orden desconocida";
+  }
+  if (cual) *cual = g;
+  return guardarOrdenNVS() ? "" : "No se ha podido guardar";
+}
+
+// ── 🔍 Comparar: los avisos que el usuario ha dicho que son a propósito ──
+String aposta;                                   // "clave;clave;..."
+bool ponerAposta(const String& t) {
+  if (t.length() > MAX_APOSTA) return false;
+  for (unsigned i = 0; i < t.length(); i++) if (!isalnum((unsigned char)t[i]) && !strchr("./*_;-", t[i])) return false;
+  Preferences p;
+  if (!p.begin("wdestado", false)) return false;
+  bool ok = true;
+  if (t.length()) ok = p.putString("aposta", t) == t.length();
+  else if (p.isKey("aposta")) ok = p.remove("aposta");
+  p.end();
+  if (ok) aposta = t;
+  return ok;
+}
+
 String titulosTexto() {
   int ult = -1;
   for (int g = 0; g < MAX_GRUPOS; g++) if (tituloGrupo[g].length()) ult = g;
@@ -285,6 +350,7 @@ void cargarPendientesNVS() {
   else { m = p.getUInt("pend", 0); r = p.getUInt("pendrf", 0); }   // guardado por la v2.0 (16 aparatos)
   ordenPorIP = p.getBool("porip", false);
   if (p.isKey("titulos")) ponerTitulos(p.getString("titulos", ""));
+  if (p.isKey("aposta")) aposta = p.getString("aposta", "");
   if (p.isKey("orden")) {
     uint8_t o[MAX_ORDEN];
     size_t c = p.getBytesLength("orden");

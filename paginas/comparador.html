@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>🔍 Comparador de tableros</title>
+<!-- Lo crea paginas/comprimir.py del Watchdog. Aquí no hay datos: se leen de los JSON que elijas -->
+<style>
+/*CSS*/
+</style></head><body>
+<h1>🔍 Comparador de tableros</h1>
+<div class="card"><p style="margin-top:0">Elige el <b>tableros_....json</b> que has descargado en <b>🔍 Comparar</b> del Watchdog, o suéltalo aquí encima. Si eliges dos de días distintos, te dice además qué ha cambiado. No se envía ni se guarda nada.</p>
+<div class="fila"><input type="file" id="f" accept=".json" multiple aria-label="Archivos JSON de los tableros" style="flex:1 1 260px;margin:0"><select id="ver" aria-label="Qué tableros se ven" style="width:auto;margin:0"></select><label class="chk" style="margin:0"><input type="checkbox" id="solo"><span>Solo los botones con aviso</span></label><button id="txt" disabled>⬇️ Descargar TXT</button></div><div id="msg" role="status"></div></div>
+<div id="cambios"></div><div id="caja"></div>
+<script>
+/*AYUDITAS*/
+/*COMPARA*/
+const $=i=>document.getElementById(i);let T=[],A=[],ap=[],cuando='';
+const pinta=()=>{A=pintaComp($('caja'),T,ap,{ver:$('ver').value,solo:$('solo').checked})};
+const vale=d=>d&&d.tipo=='tableros'&&Array.isArray(d.tableros)&&d.tableros.every(t=>typeof t.nombre=='string'&&typeof t.ip=='string'&&Array.isArray(t.botones)&&t.botones.every(b=>Number.isInteger(b.n)&&typeof b.nombre=='string'&&['espnow','rf','ir'].every(k=>Array.isArray(b[k])&&b[k].length==2&&b[k].every(Number.isInteger))));
+const dia=d=>new Date(d.fecha).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});
+async function abre(fs){const D=[],mal=[];for(const f of fs){try{const d=JSON.parse(await f.text());if(!vale(d))throw 0;D.push(d)}catch(e){mal.push(f.name)}}
+D.sort((a,b)=>new Date(a.fecha)-new Date(b.fecha));const M=new Map();D.forEach(d=>d.tableros.forEach(t=>M.set(t.ip,t)));
+$('msg').textContent=(mal.length?'❌ No es un archivo de 🔍 Comparar: '+mal.join(', ')+'. ':'')+(D.length?'✅ Datos del '+D.map(dia).join(' y del '):'');if(!D.length)return;
+T=[...M.values()];ap=Array.isArray(D.at(-1).aproposito)?D.at(-1).aproposito:[];cuando=dia(D.at(-1));
+const s=$('ver');s.innerHTML='';s.add(new Option('Todos los tableros',''));T.forEach(t=>s.add(new Option(t.nombre,t.ip)));$('txt').disabled=false;
+const c=$('cambios');c.innerHTML='';if(D.length>1){const a=D[0],z=D.at(-1),k=C$('div','card');k.append(C$('b','','📅 Qué ha cambiado entre el '+dia(a)+' y el '+dia(z)));let n=0;const pon=x=>{n++;k.append(C$('small','nota',x))};
+z.tableros.forEach(t=>{const v=a.tableros.find(x=>x.ip==t.ip);if(!v){pon('➕ '+t.nombre+': no estaba en el primero');return}t.botones.forEach(b=>{const w=v.botones.find(x=>x.n==b.n),f=x=>x?(x.nombre||'Sin nombre')+' ('+(manda(x).join(', ')||'sin código')+')':'no estaba';if(f(w)!=f(b))pon('✏️ '+t.nombre+', botón '+b.n+': '+f(w)+' → '+f(b))})});a.tableros.forEach(t=>{if(!z.tableros.some(x=>x.ip==t.ip))pon('➖ '+t.nombre+': no está en el segundo')});if(!n)k.append(C$('p','nota','Nada: son iguales.'));[...k.querySelectorAll('small')].forEach(x=>x.style.display='block');c.append(k)}pinta()}
+$('f').onchange=e=>abre(e.target.files);$('ver').onchange=$('solo').onchange=pinta;$('txt').onclick=()=>bajar('tableros.txt','text/plain;charset=utf-8',enTexto(T,A,cuando));
+document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();abre(e.dataTransfer.files)};$('ver').add(new Option('Todos los tableros',''));
+</script></body></html>

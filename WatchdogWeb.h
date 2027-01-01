@@ -14,7 +14,7 @@
 #include <new>
 #include "WatchdogDecision.h"
 
-#define VERSION_WD      "v4.8"
+#define VERSION_WD      "v4.9"
 #define FECHA_WD        "31/12/2026"
 // Marca que lleva dentro el programa: /update solo acepta ficheros que la tengan
 #define MARCA_FIRMWARE  "@@WATCHDOG32-FIRMWARE@@"
@@ -372,6 +372,12 @@ bool ponerOrden(const String& lista);    // "3,0,1,2..." → ordenVista
 String ordenTexto();
 void ponerTitulos(const String& lista);  // "Cámaras|Tableros..."
 String titulosTexto();
+String cambiarGrupo(const String& que, int g, int v, String titulo, int* cual);
+#define MAX_APOSTA 1500
+extern String aposta;                                      // 🔍 repetidos que son a propósito
+bool   ponerAposta(const String& t);
+String corregirEstado(int n, bool encendido);              // 🔃 lo que pone, sin mandar nada
+String listaDeTablero(int t, String& txt);
 bool guardarOrdenNVS();
 
 // 🎛️ Botones (WatchdogBotones.cpp)

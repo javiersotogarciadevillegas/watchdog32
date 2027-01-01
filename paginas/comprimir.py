@@ -8,6 +8,7 @@ texto = open(os.path.join(AQUI, "paginas.h"), encoding="utf-8").read()
 # El nombre de la hoja de estilos lleva una huella de lo que hay dentro: si cambia,
 # el navegador la vuelve a pedir en vez de usar la que tenía guardada
 texto = texto.replace("HUELLA_CSS", hashlib.sha1(re.search(r'R"css\((.*?)\)css"', texto, re.S).group(1).encode()).hexdigest()[:8])
+texto = texto.replace("HUELLA_JS", hashlib.sha1(re.search(r'#define JS_TIPS R"js\((.*?)\)js"', texto, re.S).group(1).encode()).hexdigest()[:8])
 
 # Las pantallas de ejemplo de la ayuda: son las del programa, congeladas (capturas/pantallas.html),
 # y lo que se explica de cada una está en capturas/pasos.txt
@@ -50,7 +51,7 @@ salida = ["#ifndef WATCHDOG_PAGINAS_H\n#define WATCHDOG_PAGINAS_H\n"
 for m in re.finditer(r'^#define (\w+) (?=R?")|^static const char (\w+)\[\] PROGMEM = ', texto, re.M):
     if m.group(1):
         macros[m.group(1)] = leer(m.end(), True)
-        if m.group(1) in ("CSS_ENLACE", "CABECERA_HTML", "MENU_HTML"):
+        if m.group(1) in ("CSS_ENLACE", "JS_ENLACE", "CABECERA_HTML", "MENU_HTML"):
             salida.append('#define %s "%s"' % (m.group(1), macros[m.group(1)].replace('"', '\\"')))
     else:
         pagina = leer(m.end(), False).encode("utf-8")
@@ -66,3 +67,9 @@ salida.append("};")
 print("PANTALLAS_AYUDA", len(pantallas), "->", len(gz))
 salida.append("#endif\n")
 open(os.path.join(AQUI, "..", "WatchdogPaginas.h"), "w", encoding="utf-8", newline="\n").write("\n".join(salida))
+
+# El comparador suelto para el PC: las mismas funciones que la página /comparar
+suelto = open(os.path.join(AQUI, "comparador.html"), encoding="utf-8").read()
+suelto = suelto.replace("/*CSS*/", re.search(r'R"css\((.*?)\)css"', texto, re.S).group(1).strip())
+suelto = suelto.replace("/*AYUDITAS*/", macros["JS_TIPS"].strip()).replace("/*COMPARA*/", macros["JS_COMPARA"].strip())
+open(os.path.join(AQUI, "..", "guias", "Comparador_de_tableros.html"), "w", encoding="utf-8", newline="\n").write(suelto)

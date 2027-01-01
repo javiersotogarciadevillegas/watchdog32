@@ -21,6 +21,10 @@ La configuración de la versión anterior se conserva, y las copias `.json` anti
 
 **v2.1:** caben **50 aparatos** (antes 16) y el número de botón del enchufe llega hasta 255 (antes 18).
 
+**v4.9:** 🔍 **Comparar los tableros.** Página nueva con los 36 botones de hasta 8 tableros, uno al lado del otro, con su nombre y lo que mandan. Una bolita roja que parpadea avisa de un código repetido en el mismo tablero y, al ponerse encima, dice en qué botones; naranja, algo que mirar; azul, el mismo enchufe desde varios tableros. «✅ Es a propósito» calla un aviso. Se descarga en JSON (se abre con `guias/Comparador_de_tableros.html`, que además compara dos fechas) y en TXT. Los códigos de infrarrojo necesitan los tableros V_31_14_5 y V_31_5_13_5-223.
+
+🏷️ **Títulos en el Panel:** crear, cambiar, mover y quitar, y meter en ellos también los botones de los tableros. 🔃 **Está al revés:** corrige lo que pone un botón sin mandar ninguna orden, aquí y en los tableros. 💬 **Explicaciones** al dejar el ratón sobre cualquier botón.
+
 **v4.8:** 📡 **En Aparatos, solo lo tuyo.** Los botones ya no crean aparatos solos: lámparas y soldadores se quedan en 🎛️ Botones, con su horario, sus escenas y sus vacaciones. En 👁️ Qué se vigila salen también los botones sin ficha: al escribirles una IP se les hace. 🗑️ Papelera en cada fila de Aparatos, «Quitar los que no tienen IP» y «Quitar todos». Quitar un aparato ya no borra los botones de los tableros. En Vacaciones, un botón atenuado dice de qué aparato es su enchufe. En la 📖 Ayuda, 👑 Quién manda más, con un diagrama de flechas.
 
 🏠 **Todo en una sola lista.** El menú ya no tiene Aparatos, Botones ni Qué se vigila: el Panel lo enseña todo y, al tocar una cosa, **⚙️ Ajustes** reúne lo suyo (encender, horario, siempre encendido o apagado, pausa, escenas, vacaciones y vigilancia). Las tres páginas siguen abajo, en 🧰 Herramientas. 👑 **Prioritario:** esa regla gana a todo menos a la pausa. 🗺️ **Mapa** de quién manda ahora en cada cosa. ⏸️ Un solo botón de pausar todo.

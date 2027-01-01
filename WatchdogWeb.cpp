@@ -29,7 +29,7 @@ String formatUptime(unsigned long ms) {
 // ============================================================
 // PÁGINAS FIJAS — los estilos van en /estilo.css (el navegador los guarda)
 // ============================================================
-static String getCSS() { return "<link rel='stylesheet' href='" CSS_ENLACE "'>"; }
+static String getCSS() { return "<link rel='stylesheet' href='" CSS_ENLACE "'><script defer src='" JS_ENLACE "'></script>"; }
 
 // Las páginas van comprimidas (gzip) y las abre el navegador. Se cambian en paginas/paginas.h
 // En el de reserva no se cambia nada: se copia del principal
@@ -170,7 +170,7 @@ void handleAccion() {
   if (!checkAuth()) return;
   String a = server.arg("a");
   int i = server.arg("i").toInt();
-  static const char* SOLO_PRINCIPAL[] = {"pausa", "porip", "orden", "parte", "escenas", "vaca", "horario", "crono", "pausab", "leertab", "olvidatab", "decir"};
+  static const char* SOLO_PRINCIPAL[] = {"pausa", "porip", "orden", "parte", "escenas", "vaca", "horario", "crono", "pausab", "leertab", "olvidatab", "decir", "grupo", "aposta", "alreves"};
   for (auto s : SOLO_PRINCIPAL) if (a == s && soloEnElPrincipal()) return;
   if (a == "reiniciar" && server.hasArg("i") && i >= 0 && i < MAX_DISPOSITIVOS) {
     pedirReinicio[i] = true;                    // lo hace la tarea de vigilancia
@@ -215,6 +215,21 @@ void handleAccion() {
     String aviso, error = pulsarBoton(i, server.arg("v") == "1", &conf, aviso);
     if (error.length()) { server.send(409, "application/json", "{\"error\":\"" + jsonEscape(error) + "\"}"); return; }
     server.send(200, "application/json", "{\"ok\":true,\"conf\":" + String(conf ? "true" : "false") + ",\"aviso\":\"" + jsonEscape(aviso) + "\"}");
+    return;
+  } else if (a == "alreves") {                    // 🔃 la luz está al revés: se corrige sin mandar nada
+    int n = server.arg("de") == "boton" ? i : i >= 0 && i < MAX_DISPOSITIVOS && dispositivos[i].ip.length() == 0 ? botonDeAparato(dispositivos[i]) : -1;
+    String nombre = server.arg("de") == "boton" ? (n >= 0 && n < numBotones ? botones[n].nombre : String()) : n >= 0 ? dispositivos[i].nombre : String();
+    String error = !server.hasArg("i") || n < 0 || n >= numBotones || server.arg("n") != nombre ? String("Los botones han cambiado: recarga la página") : corregirEstado(n, server.arg("v") == "1");
+    server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error);
+    return;
+  } else if (a == "grupo") {                      // 🏷️ los títulos del Panel
+    int cual = -1, v = server.arg("v").toInt();
+    String error = server.arg("op") == "mete" && (!server.hasArg("v") || v < 0 || v >= MAX_DISPOSITIVOS) ? String("Aparato desconocido") : cambiarGrupo(server.arg("op"), server.hasArg("g") ? server.arg("g").toInt() : -1, v, server.arg("t"), &cual);
+    server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error.length() ? error : String(cual));
+    return;
+  } else if (a == "aposta") {                     // 🔍 repetidos que son a propósito
+    bool ok = ponerAposta(server.arg("v"));
+    server.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "" : "No se ha podido guardar: hay demasiados");
     return;
   } else if (a == "decir") {                      // 🎤 la casilla del Panel: «apaga el botón 15»
     String r = server.arg("t").length() > 200 ? String("Esa frase es demasiado larga") : cumplirOrden(server.arg("t"), CANAL_WEB);
@@ -593,7 +608,7 @@ void handleEstado() {
       if (t.length() == 0) continue;
       if (!primero) j += ",";
       primero = false;
-      j += "{\"i\":" + String(i) + ",\"g\":\"" + jsonEscape(t) + "\"}";
+      j += "{\"i\":" + String(i) + ",\"gr\":" + String(i - MAX_DISPOSITIVOS) + ",\"g\":\"" + jsonEscape(t) + "\"}";
       continue;
     }
     const Dispositivo& d = dispositivos[i];
@@ -917,6 +932,7 @@ void exportarConfig(void (*manda)(String&, bool)) {
   json += "    \"dns\": \""      + jsonEscape(cfgDNS)     + "\",\n";
   json += "    \"porip\": "      + String(ordenPorIP ? "true" : "false") + ",\n";
   json += "    \"orden\": \""    + ordenTexto() + "\",\n";
+  json += "    \"aposta\": \""   + aposta + "\",\n";
   json += "    \"titulos\": \""  + jsonEscape(titulosTexto()) + "\",\n";
   json += "    \"leidos\": \""  + leidosTexto() + "\",\n";
   json += "    \"botones\": \""  + jsonEscape(botonesTexto()) + "\",\n";
@@ -1086,6 +1102,7 @@ bool aplicarImportJSON(const String& json, bool copia) {
   if (jsonBool(cfg, "tgmando", tg)) cfgTgMando = tg;
   if (jsonBool(cfg, "porip", tg)) ordenPorIP = tg;
   if (jsonStr(cfg, "titulos", v)) ponerTitulos(v);
+  if (jsonStr(cfg, "aposta", v)) ponerAposta(v);
   if (jsonStr(cfg, "orden", v) && ponerOrden(ordenAlDia(v))) guardarOrdenNVS();
   { Preferences p; if (p.begin("wdestado", false)) { if (p.isKey("unidos")) p.remove("unidos"); p.end(); } }   // al arrancar se vuelve a juntar lo repetido
   if (jsonStr(cfg, "leidos", v)) ponerLeidos(v);
@@ -1679,6 +1696,21 @@ void iniciarServidorWeb() {
   server.on("/api/vacaciones",      HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); empezarJSON(); vacacionesJSON([](String& j, bool fin) { mandarTrozo(j, fin); }); });
   server.on("/salud",               HTTP_GET,  []() { paginaFija(PAG_SALUD); });
   server.on("/api/salud",           HTTP_GET,  handleApiSalud);
+  server.on("/comparar",            HTTP_GET,  []() { if (!paginaDelPrincipal()) paginaFija(PAG_COMPARAR); });
+  server.on("/api/aposta",          HTTP_GET,  []() { if (!checkAuth()) return; server.sendHeader("Cache-Control", "no-store"); server.send(200, "text/plain", aposta); });
+  server.on("/api/tablero",         HTTP_GET,  []() {   // los 36 botones, tal como los da el tablero
+    if (!checkAuth()) return;
+    int i = server.arg("i").toInt();
+    server.sendHeader("Cache-Control", "no-store");
+    if (!server.hasArg("i") || i < 0 || i >= numTableros || server.arg("ip") != tableros[i].ip) { server.send(409, "text/plain; charset=utf-8", "Los tableros han cambiado: recarga la página"); return; }
+    String txt, error = listaDeTablero(i, txt);
+    server.send(error.length() ? 409 : 200, "text/plain; charset=utf-8", error.length() ? error : txt);
+  });
+  server.on("/ayuditas.js",         HTTP_GET,  []() {
+    server.sendHeader("Cache-Control", "max-age=604800");
+    server.sendHeader("Content-Encoding", "gzip");
+    server.send_P(200, "text/javascript; charset=utf-8", (const char*)JS_AYUDITAS, sizeof(JS_AYUDITAS));
+  });
   server.on("/api/botones",         HTTP_GET,  handleApiBotones);
   server.on("/foto",                HTTP_GET,  handleFoto);
   server.on("/foto",                HTTP_POST, handleFotoFin, handleFotoSubida);

@@ -1,0 +1,255 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>🔍 Comparador de tableros</title>
+<!-- Lo crea paginas/comprimir.py del Watchdog. Aquí no hay datos: se leen de los JSON que elijas -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:12px;line-height:1.45;max-width:1200px;margin:auto}
+h1{color:#38bdf8;text-align:center;font-size:1.45rem;margin:4px 0 10px}
+h2{color:#fbbf24;font-size:1.05rem;margin:4px 0 12px;padding-bottom:8px;border-bottom:1px solid #334155}
+a{color:#38bdf8}code{background:#0f172a;border:1px solid #334155;border-radius:4px;padding:1px 6px;color:#38bdf8;overflow-wrap:anywhere}
+.sub{text-align:center;color:#94a3b8;font-size:.85rem;margin-bottom:12px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px;margin-bottom:14px}
+.nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px}
+.nav a{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:9px 14px;color:#e2e8f0;text-decoration:none;font-size:.88rem;font-weight:600}
+.nav a:hover{border-color:#38bdf8}
+.nav i{font-style:normal}
+@media(max-width:620px){.nav{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}.nav a{padding:5px 2px;font-size:.68rem;text-align:center;line-height:1.2}.nav i{display:block;font-size:1.05rem}}
+a.btn{display:inline-block;text-decoration:none}.acc{margin:10px 0}.li2{display:grid;grid-template-columns:minmax(0,1fr) 135px;gap:10px;align-items:center;margin:6px 0}.li2 select{margin:0}.rama{display:grid;grid-template-columns:200px 1fr;gap:26px;margin:0 0 16px;align-items:center}.rama[hidden],.nodo[hidden]{display:none}.jefe{border:3px solid var(--c);border-radius:14px;padding:12px;background:#1e293b;position:relative}.jefe b{color:var(--c);display:block}.jefe small{color:#cbd5e1;display:block}.jefe .cu{position:absolute;top:-12px;right:10px;background:var(--c);color:#0f172a;border-radius:12px;padding:0 9px;font-weight:700}.jefe:after{content:'';position:absolute;left:100%;top:50%;width:26px;border-top:3px solid var(--c)}.hijos{display:flex;flex-wrap:wrap;gap:8px;border-left:3px solid var(--c);padding:8px 0 8px 14px;min-height:56px;align-content:center}.nodo{display:flex;align-items:center;gap:7px;background:#0f172a;border:2px solid var(--c);border-radius:999px;padding:7px 13px;font-weight:600;text-align:left}.nodo .num{margin:0}.nodo small{letter-spacing:2px}.f{width:14px;height:14px;border-radius:50%;border:2px solid #94a3b8;flex:none;display:inline-block}.f.on{background:#38bdf8;border-color:#e0f2fe;box-shadow:0 0 8px #38bdf8}.f.nose{border-style:dashed}.f.mal{background:#ef4444;border-color:#fecaca;border-radius:2px;transform:rotate(45deg)}.leyenda{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 18px;font-size:.88rem;color:#cbd5e1}.leyenda span{display:flex;gap:6px;align-items:center}@media(max-width:700px){.rama{grid-template-columns:1fr;gap:0}.jefe:after{left:20px;top:100%;width:0;height:12px;border:0;border-left:3px solid var(--c)}.hijos{margin:12px 0 0 20px}}.btn,button{padding:10px 16px;border:0;border-radius:10px;font-weight:bold;cursor:pointer;font-size:.88rem;background:#475569;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.btn-blue{background:#0284c7}.btn-green{background:#15803d}.btn-gray{background:#475569}.btn-orange{background:#c2410c}.btn-red{background:#b91c1c}
+.fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ip-bar{text-align:center;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:9px;margin-bottom:12px;font-size:.85rem}
+.ip-bar span{color:#4ade80;font-weight:bold}
+.aviso,.ok-msg{padding:11px;border-radius:10px;text-align:center;margin-bottom:12px;font-size:.9rem}
+.aviso{background:#451a03;border:1px solid #f97316;color:#fdba74}.ok-msg{background:#052e16;border:1px solid #22c55e;color:#4ade80}
+label{display:block;font-size:.82rem;color:#94a3b8;margin:10px 0 0}
+input,select{width:100%;padding:10px;margin-top:4px;background:#0f172a;border:1px solid #475569;border-radius:8px;color:#e2e8f0;font-size:.95rem}
+input:focus,select:focus{outline:2px solid #38bdf8}
+input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#38bdf8;flex:none}
+.chk{display:flex;gap:10px;align-items:center;color:#e2e8f0;font-size:.92rem}
+.form2{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:4px 14px}
+small,.nota{color:#94a3b8;font-size:.8rem}
+.rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.ap{background:#1e293b;border:1px solid #334155;border-left:6px solid #64748b;border-radius:12px;padding:14px}
+.ap.ok{border-left-color:#22c55e}.ap.azul{border-left-color:#38bdf8}.azul .e{color:#38bdf8}.gordo{flex:1;padding:14px}.ap.mal{border-left-color:#ef4444}.ap.med{border-left-color:#f59e0b}
+.ap b.n{font-size:1.08rem;overflow-wrap:anywhere}.ap .e{font-weight:bold;margin:6px 0}.ap.duda{border-left:4px dashed #cbd5e1}.ap.duda .e{color:#e2e8f0}.ok .e{color:#4ade80}.mal .e{color:#f87171}.med .e{color:#fbbf24}
+.ap dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:.84rem;margin-bottom:10px}.ap dt{color:#94a3b8}.ap dd{overflow-wrap:anywhere}
+details{border:1px solid #334155;border-radius:10px;padding:10px 14px;margin-bottom:10px;background:#1e293b}summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.88rem}th{color:#38bdf8;text-align:left;padding:7px}td{padding:7px;border-top:1px solid #334155;vertical-align:top}
+.malo{color:#f87171}
+.mover{float:right;display:inline-flex;gap:4px;margin-left:8px}.mover button{padding:4px 9px;font-size:.8rem}
+.asa{background:#334155;border-radius:8px;padding:4px 12px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.llevando{outline:2px dashed #38bdf8;opacity:.4}
+.fantasma{position:fixed!important;z-index:9;pointer-events:none;margin:0!important;opacity:.95;box-shadow:0 12px 30px #000c;outline:2px solid #38bdf8}
+.movible{cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.grupo{grid-column:1/-1;color:#fbbf24;font-size:1.1rem;font-weight:bold;border-bottom:2px solid #475569;padding:8px 4px;overflow-wrap:anywhere}
+.grupo.ficha{border:1px solid #475569;background:#33290f;border-radius:10px;padding:8px 14px;margin-bottom:10px}.grupo.ficha input{width:auto;flex:1 1 130px;min-width:0;margin:0;font-weight:bold;color:#fbbf24}
+.cab{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:10px}.cab h1{margin:0}
+#foto{width:2cm;height:2cm;object-fit:cover;border-radius:10px;border:1px solid #475569;cursor:zoom-in;flex:none}
+#grande{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;z-index:10}#grande img{width:min(90vw,90vh,480px);border-radius:14px}
+dialog{margin:auto;width:min(96vw,540px);max-height:94vh;overflow:auto;background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:14px;padding:16px}dialog::backdrop{background:#000b}dialog h2{padding-right:44px;overflow-wrap:anywhere}dialog p{margin-bottom:8px}.cerrar{position:absolute;top:10px;right:10px;padding:7px 12px}
+.tiempos{margin:10px 0}.tiempos input{width:84px;margin:0}.tiempos select{width:auto;margin:0}.dos{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dias{gap:6px;margin-top:4px}.dias label{display:flex;gap:5px;align-items:center;margin:0;background:#0f172a;border:1px solid #475569;border-radius:8px;padding:8px;color:#e2e8f0}input[type=time]{color-scheme:dark}
+.lista{margin-top:10px}.lista .chk{padding:8px 0;margin:0;border-bottom:1px solid #334155}.pie{position:sticky;bottom:-16px;background:#0f172a;padding:12px 0;justify-content:center}.resumen{margin:12px 0;padding:10px;border-radius:8px;background:#052e16;color:#4ade80;font-size:.9rem}.hor{font-size:.84rem;color:#fbbf24;margin-bottom:6px;overflow-wrap:anywhere}
+.num{display:inline-block;min-width:28px;text-align:center;margin-right:10px;padding:1px 6px;border-radius:7px;background:#33290f;border:1px solid #fbbf24;color:#fbbf24;font-weight:700;font-style:normal;font-size:.85rem;font-variant-numeric:tabular-nums}.sinuso{opacity:.6}
+[hidden]{display:none!important}
+@media(max-width:600px){#foto{width:1.4cm;height:1.4cm}}
+#tip{position:fixed;inset:auto;margin:0;max-width:min(330px,92vw);background:#fef9c3;color:#1e293b;border:1px solid #ca8a04;border-radius:10px;padding:8px 12px;font-size:.86rem;line-height:1.4;box-shadow:0 8px 24px #000a;pointer-events:none;white-space:pre-line;z-index:99}
+.grupo.tg{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.grupo.tg span{flex:1 1 140px}.grupo.tg button{padding:5px 10px;font-size:.8rem}
+.cmp{border-collapse:separate;border-spacing:0;min-width:100%;width:auto}.marco{overflow:auto;max-height:78vh;border:1px solid #334155;border-radius:12px;margin:12px 0}
+.cmp th{position:sticky;top:0;background:#1e293b;z-index:2;border-bottom:2px solid #475569}.cmp td:first-child,.cmp th:first-child{position:sticky;left:0;background:#1e293b;z-index:1;width:54px;text-align:center}.cmp th:first-child{z-index:3}
+.cmp td{min-width:190px;border-top:1px solid #334155}.cmp td:first-child{min-width:0}.cmp td b{display:block;overflow-wrap:anywhere}.cmp td small{display:block;color:#cbd5e1}.cmp td.v b{color:#94a3b8;font-weight:400}.cmp td.n3{background:#450a0a}.cmp td.n2{background:#3b2a07}.cmp td.pareja{outline:3px solid #38bdf8;outline-offset:-3px}
+.punto{float:right;width:22px;height:22px;padding:0;border-radius:50%;background:#38bdf8;border:3px solid #0f172a;margin-left:6px}.punto.n2{background:#f59e0b}.punto.n3{background:#ef4444;animation:late 1s infinite}.punto.n0{background:#22c55e}
+@keyframes late{50%{opacity:.25;box-shadow:0 0 0 6px #ef444455}}@media(prefers-reduced-motion:reduce){.punto.n3{animation:none;box-shadow:0 0 0 3px #fecaca}}
+.av{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:10px;background:#0f172a;border-left:6px solid #38bdf8;margin:8px 0}.av.n2{border-color:#f59e0b}.av.n3{border-color:#ef4444}.av.n0{border-color:#22c55e}.av div{flex:1}.av small{display:block;color:#cbd5e1}.av button{padding:7px 10px}
+</style></head><body>
+<h1>🔍 Comparador de tableros</h1>
+<div class="card"><p style="margin-top:0">Elige el <b>tableros_....json</b> que has descargado en <b>🔍 Comparar</b> del Watchdog, o suéltalo aquí encima. Si eliges dos de días distintos, te dice además qué ha cambiado. No se envía ni se guarda nada.</p>
+<div class="fila"><input type="file" id="f" accept=".json" multiple aria-label="Archivos JSON de los tableros" style="flex:1 1 260px;margin:0"><select id="ver" aria-label="Qué tableros se ven" style="width:auto;margin:0"></select><label class="chk" style="margin:0"><input type="checkbox" id="solo"><span>Solo los botones con aviso</span></label><button id="txt" disabled>⬇️ Descargar TXT</button></div><div id="msg" role="status"></div></div>
+<div id="cambios"></div><div id="caja"></div>
+<script>
+(()=>{const T=[
+[/^🏠 Panel$/,'La página principal: todo lo que tienes, cómo está y los botones para encender y apagar.'],
+[/^🎬 Escenas$/,'Varias órdenes juntas con un solo toque, o a una hora. Por ejemplo «Buenas noches»: apaga todo y enciende una cámara.','/'],
+[/^🎬 Escenas$/,'Escenas: varias órdenes juntas con un solo toque, o a una hora.'],
+[/^🏖️ Vacaciones$/,'Encender luces a ratos cuando no estás, para que parezca que hay gente en casa.'],
+[/^🔍 Comparar$/,'Los 36 botones de todos los tableros, uno al lado del otro, con aviso de los códigos repetidos.'],
+[/^🩺 Salud$/,'Cómo ha ido cada aparato hoy y ayer: fallos, reinicios, memoria y señal.'],
+[/^🧩 Periféricos$/,'Lo que lleva conectado el Watchdog (radiofrecuencia, infrarrojo, temperatura), los tableros y la reserva.'],
+[/^📋 Registro$/,'El diario: todo lo que ha hecho el Watchdog, con su hora y el motivo.'],
+[/^📶 WiFi$/,'Elegir la red WiFi del Watchdog y apuntar otras de repuesto.'],
+[/^⚙️ Config$/,'Ajustes generales: IP, clave, Telegram, app de voz y copia de seguridad.'],
+[/^⬆️ Actualizar$/,'Subir una versión nueva del programa sin cable USB.'],
+[/^📖 Ayuda$/,'El manual completo, con capturas y voz.'],
+[/^✕$|^Cerrar$/,'Cerrar sin guardar. También vale la tecla Esc.'],
+[/^Encender$/,'Manda la orden de encender.\nSi ya pone encendido, la repite: va bien cuando por radio no le ha llegado.'],
+[/^Apagar$/,'Manda la orden de apagar.'],
+[/^🔁 Pulsar$/,'Manda su código. Este aparato tiene uno solo: si estaba encendido se apaga, y al revés. Por eso no se sabe cómo queda.'],
+[/^(🔃 )?(Está al revés|🔃)$/,'Lo que pone no es verdad: está al contrario.\nCorrige la luz aquí y en los tableros, sin mandar ninguna orden al enchufe. Pasa con la radiofrecuencia, que no confirma si le ha llegado.'],
+[/^🔄 Reiniciar$/,'Le corta la corriente unos segundos y se la vuelve a dar, como si lo desenchufaras. Sirve para algo que se ha quedado colgado.'],
+[/^⚙️ Ajustes$/,'Todo lo de este aparato en un solo sitio: horario, temporizador, pausa, escenas, grupo, vigilancia y su enchufe.'],
+[/^⏲️ Temporizador/,'Encender o apagar una sola vez dentro de un rato. Por ejemplo, apagar el soldador en 30 minutos.'],
+[/^⏸️ Pausa[r.]/,'El Watchdog lo deja en paz un rato: ni lo reinicia ni lo enciende ni lo apaga solo. Tus toques siguen valiendo.'],
+[/^⏸️ Pausa$/,'Que el Watchdog lo deje en paz un rato. Tus toques siguen valiendo.'],
+[/^🔎 Comprobar ahora/,'Mira ahora mismo si contesta, sin esperar a la siguiente vuelta.'],
+[/^👑 Cómo tiene que estar/,'Siempre encendido, siempre apagado, con horario o como tú lo dejes.'],
+[/^Cómo tiene que estar$/,'Como tú lo dejes: manda tu último toque.\nSiempre: el Watchdog lo vuelve a poner si cambia.\nCon horario: se enciende y se apaga a sus horas.'],
+[/^👑 Prioritario/,'Nadie lo cambia: ni un toque, ni el tablero, ni las vacaciones. El Watchdog lo devuelve siempre a como tiene que estar. Solo lo para la pausa.'],
+[/^📋 Copiar (este horario )?a otros/,'Pone este mismo horario en los botones que elijas.'],
+[/^🗓️ Horario/,'A qué hora se enciende y se apaga, y qué días.'],
+[/^💾 Guardar horario$/,'Guarda el horario. Empieza a contar desde ya.'],
+[/^🗑️ Quitar horario$/,'Quita el horario: se queda como está ahora.'],
+[/^🗑️ Quitar temporizador$/,'Anula la cuenta atrás: no hará nada.'],
+[/^▶️ Quitar la pausa$/,'El Watchdog vuelve a ocuparse de él ahora.'],
+[/^♾️/,'En pausa sin límite: no se acaba sola, la tienes que quitar tú.'],
+[/^OK$/,'Usar el tiempo que has escrito.'],
+[/^Minutos u horas$/,'En qué está el número de al lado.'],
+[/^Otro tiempo$/,'Escribe aquí un tiempo distinto de los botones.'],
+[/\. Manda: /,'Toca para abrir sus ajustes.'],
+[/^📋 Ver los cuadros$/,'Vuelve a los cuadros, con sus botones.'],
+[/^🗑️ Quitar este aparato/,'Lo quita de la lista. No se borra de verdad hasta que guardas.'],
+[/^(\d+ (min|h|d|horas?|días?|minutos))$/,'Elegir este tiempo.'],
+[/^☑️ Marcar los que se ven$/,'Marca todos los de la lista. Si has buscado algo, solo los que salen.'],
+[/^☑️ Marcar todos/,'Marca para vigilar todos los que tienen IP. No se guarda hasta pulsar Guardar.'],
+[/^⬜ Quitar todos$/,'Desmarca todos.'],
+[/^➕ Otro tramo$/,'Añade otro rato del día. Por ejemplo, uno por la mañana y otro por la noche.'],
+[/^Quitar (el|este) tramo/,'Quita este rato del día.'],
+[/^🏷️ Grupo del Panel/,'En qué título del Panel sale. También se puede arrastrar.'],
+[/^En qué grupo sale$/,'Elige el título donde quieres verlo, o crea uno nuevo.'],
+[/^📛 Qué es/,'Su nombre y su IP. Con IP, el Watchdog puede comprobar si contesta.'],
+[/^👁️ Vigilar varios/,'Una lista para marcar de una vez cuáles se vigilan y cuáles no.'],
+[/^(👁️ )?Vigilar/,'Vigilar: el Watchdog comprueba cada poco si contesta. Si falla varias veces seguidas, le corta la corriente y se la da otra vez.'],
+[/^🔌 Su enchufe/,'Cómo se le corta la corriente: número ESP-NOW del enchufe, código de radio o botón de un tablero.'],
+[/^💾 Guardar$/,'Guarda y se cierra. Todo lo que cambies aquí va junto, con este botón.','/'],
+[/^🗑️ Quitar$/,'Lo borra de la lista del Watchdog. El aparato sigue funcionando.','/'],
+[/^⏸️ Pausar todo/,'El Watchdog no toca nada por su cuenta: ni reinicios, ni horarios, ni vacaciones. Va bien para trastear sin que moleste.'],
+[/^▶️ Reanudar todo/,'El Watchdog vuelve a ocuparse de todo.'],
+[/^Hacerlo$/,'Hace lo que has escrito. Por ejemplo: «apaga el botón 15».'],
+[/^🎙️|^🎤/,'Dar la orden hablando o escribiendo.'],
+[/^🗺️/,'Dibuja quién manda ahora sobre cada cosa: tú, un horario, las vacaciones, una pausa...'],
+[/^📋 Ver la lista$/,'Vuelve a la lista con los botones.'],
+[/^➕ Añadir aparato$/,'Apuntar algo nuevo a mano: un router, una cámara, un enchufe...'],
+[/^🏷️ (Nuevo|Añadir) título/,'Crea una cabecera para agrupar: Cámaras, Pantallas, D8 relés...'],
+[/^Cambiar el título «/,'Cambiar el nombre de este grupo.'],
+[/^Subir el grupo «/,'Sube el título con todo lo que tiene debajo.'],
+[/^Bajar el grupo «/,'Baja el título con todo lo que tiene debajo.'],
+[/^Quitar (el|este) título/,'Quita solo el título. Lo de debajo no se borra: pasa al grupo de arriba.'],
+[/^Subir$/,'Lo sube un puesto.'],[/^Bajar$/,'Lo baja un puesto.'],
+[/Ordenar por IP/,'Coloca los que tienen IP de menor a mayor.\nMientras está marcado no se ven los títulos ni se puede arrastrar: la colocación a mano no se pierde.'],
+[/^Buscar/,'Escribe parte del nombre, el número o la IP y se quedan solo los que coinciden.'],
+[/^Qué se ve$|^Filtrar/,'Enseña solo una parte: los que tienen IP, lo encendido, lo que tiene horario...'],
+[/^🎛️ Botones/,'Leer los botones de los tableros y crear otros a mano.'],
+[/^📡 Aparatos/,'La lista completa, para mover títulos y limpiar de golpe.'],
+[/^🧰 Herramientas/,'Lo que se usa de vez en cuando: leer los tableros, la lista completa, la foto...'],
+[/^📷 Poner una foto$/,'Pone una foto pequeña arriba. Se reduce y se guarda en el Watchdog.'],
+[/^🗑️ Quitar foto$/,'Quita la foto de arriba.'],
+[/^🧪/,'Solo para pruebas: manda un código por radio para ver si el enchufe lo oye.'],
+[/^📡 Enviar ESP-NOW$/,'Manda ese código por ESP-NOW a los enchufes.'],
+[/^📻 Enviar RF$/,'Manda ese código de radiofrecuencia.'],
+[/^🗑️ Quitar los que no tienen IP$/,'Borra de la lista los que no se pueden vigilar por no tener IP. Pregunta antes.'],
+[/^🗑️ Quitar todos$/,'Vacía la lista entera. Pregunta antes.'],
+[/^💾 Guardar cambios$/,'Guarda la lista tal como la ves.'],
+[/^\d\. |^✋ Hechos/,'Ver los botones de este. Cada tablero tiene los suyos.'],
+[/^📥 (Leer|Volver)/,'Le pide al tablero sus 36 botones, con nombres y códigos. Primero enseña lo que cambia y no toca nada hasta que digas que sí.'],
+[/^🗑️ Olvidar/,'Quita del Watchdog los botones de este tablero, con sus horarios. En el tablero no cambia nada.'],
+[/^✏️ Crear y cambiar/,'Para tus propios botones, los que no están en ningún tablero.'],
+[/^➕ Añadir botón$/,'Un botón nuevo hecho a mano.'],
+[/^Cancelar$/,'Deja todo como estaba.'],
+[/^⏰ Horario/,'Encenderlo y apagarlo a unas horas, solo ciertos días.'],
+[/^📥 Coger del mando$/,'Apunta al Watchdog con el mando y pulsa: copia el código. Hace falta el receptor de infrarrojo.'],
+[/^💾 Guardar$/,'Guarda los botones hechos a mano.','/botones'],
+[/^💾 Guardar$/,'Guarda cuáles se vigilan. Vale desde la siguiente vuelta.','/vigilar'],
+[/^🗑️ Quitar$/,'Borra este botón hecho a mano.','/botones'],
+[/^➕ Nueva escena$/,'Crea un conjunto de órdenes con nombre, como «Buenas noches».'],
+[/^▶️ Hacer ahora$/,'Manda ahora mismo todas las órdenes de la escena.'],
+[/^✏️ Cambiar$/,'Cambiar su nombre, su hora, sus días y qué hace.'],
+[/^🗑️ Quitar$/,'Borra la escena. No apaga ni enciende nada.','/escenas'],
+[/^💾 Guardar$/,'Guarda la escena. Si no lleva hora, solo se hace cuando la pulses.','/escenas'],
+[/^🎬 (Ya en esta|Escenas)/,'Qué hace aquí cada escena: encender, apagar o nada.'],
+[/^(🖥️|🎛️|✋|📡)/,'Toca para abrir o cerrar esta lista.'],
+[/^🏖️ (Empezar|Seguir|Guardar)/,'Empiezan las vacaciones con las luces marcadas.'],
+[/^💾 Solo guardar$/,'Guarda lo marcado, pero todavía no empieza.'],
+[/^(🏠|⏹️|▶️).*(vacaciones|vuelto|casa)/i,'Se acaban las vacaciones: las luces vuelven a como les toca.'],
+[/^📋 Estas horas/,'Pone las mismas horas en todas las luces marcadas.'],
+[/^Hoy$/,'Lo que lleva de día.'],[/^El día anterior$/,'El resumen de ayer entero.'],
+[/^💾 Guardar$/,'Guarda a qué hora llega el resumen por Telegram.','/salud'],
+[/^✈️ Mandar uno ahora$/,'Manda el resumen a tu Telegram en este momento.'],
+[/^👀/,'El texto del resumen tal como llegaría ahora.'],
+[/^➕ Añadir tablero$/,'Apunta otro tablero: nombre, IP y clave. Hasta 8.'],
+[/^🔎 Comprobar$/,'Mira si el tablero contesta y si la clave es buena.'],
+[/^🔎|^🔍 ESCANEAR/,'Busca las redes WiFi que llegan hasta aquí. Tarda unos segundos.','/configWiFi'],
+[/^🔍 ESCANEAR/,'Busca las redes WiFi que llegan hasta aquí.'],
+[/^💾 GUARDAR RED/,'Guarda la red y su contraseña.'],
+[/^⭐/,'Usar primero esta red.'],
+[/^🗑️$/,'Olvida esta red y su contraseña.','/configWiFi'],
+[/^🗑️$|^Quitar$/,'Quitar este.'],
+[/^💾 Guardar$/,'Guarda los periféricos, los tableros y la reserva.','/perifericos'],
+[/^💾 Descargar config/,'Copia de seguridad con todo. Hazla antes de cada actualización. Lleva tus contraseñas: no la compartas.'],
+[/^📤 Importar/,'Pone lo que hay en el config.json que elijas, en lugar de lo de ahora, y reinicia.'],
+[/^💾 GUARDAR Y REINICIAR/,'Guarda esta página. El Watchdog se reinicia y vuelve en unos segundos.'],
+[/^✈️ Mandar un Telegram de prueba/,'Comprueba que los avisos llegan. Usa lo que ya está guardado: guarda antes si has cambiado algo.'],
+[/^⬇️ Descargar completo/,'Baja el registro entero en un archivo de texto.'],
+[/^🗑️ Borrar/,'Vacía el registro. No se puede deshacer.'],
+[/^⬆️ Actualizar/,'Sube el archivo watchdog32.ino.bin que has elegido. No apagues el Watchdog mientras sube.'],
+[/^🔄 Actualizar$/,'Vuelve a leer todos los tableros. Púlsalo después de corregir algo en ellos.'],
+[/^Qué tableros se ven$/,'Ver todos a la vez o uno solo. Las repeticiones se buscan siempre entre todos.'],
+[/^Solo los botones con aviso/,'Esconde los botones que están bien.'],
+[/^⬇️ Descargar JSON/,'Para abrirlo en el comparador del PC o guardar cómo estaban hoy. Lleva tus códigos de radio: no lo publiques.'],
+[/^⬇️ Descargar TXT/,'La misma lista en texto, para leerla o imprimirla.'],
+[/^✅ Es a propósito$/,'Deja de avisar de esta repetición. Si más adelante se suma otro botón, vuelve a avisar.'],
+[/^↩️ Volver a avisar$/,'Vuelve a contar como aviso.'],
+[/^(Abrir|Cerrar) todo$/,'Abre o cierra todos los apartados de la ayuda.'],
+[/^🔊|^⏹|^⏯|^⏸|^▶/,'Escuchar este apartado en voz alta, o pararlo.','/ayuda'],
+[/^Anterior$|^◀/,'El paso anterior.'],[/^Siguiente$|▶$/,'El paso siguiente.'],
+[/./,'Toca para abrir o cerrar este apartado.','/ayuda'],
+[/./,'Toca para abrir o cerrar su ficha.','/dispositivos']
+];
+const nom=e=>{const l=/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)?(e.getAttribute('aria-label')||(e.closest('label')||{}).textContent||e.placeholder||''):(e.getAttribute('aria-label')||e.textContent);return l.replace(/\s+/g,' ').trim()};
+window.ayudita=e=>{if(e.title){e.dataset.tip=e.title;e.removeAttribute('title')}if(e.dataset.tip!=null)return e.dataset.tip;const n=nom(e),P=location.pathname,x=T.find(t=>(!t[2]||t[2]==P)&&t[0].test(n));return x?x[1]:''};
+let b,reloj,de;const ve=()=>{clearTimeout(reloj);de=null;if(b){b.remove();b=null}};
+const pon=e=>{const t=ayudita(e);if(!t||!e.isConnected)return;if(b)b.remove();b=document.createElement('div');b.id='tip';b.setAttribute('role','tooltip');b.textContent=t;b.popover='manual';document.body.append(b);try{b.showPopover()}catch(x){}const c=e.getBoundingClientRect(),w=b.offsetWidth,h=b.offsetHeight;b.style.left=Math.max(6,Math.min(c.left+c.width/2-w/2,innerWidth-w-6))+'px';b.style.top=(c.bottom+h+12<innerHeight?c.bottom+8:Math.max(6,c.top-h-8))+'px'};
+const Q='[data-tip],[title],button,a,summary,select,input,label.chk,.num';
+document.addEventListener('pointerover',e=>{if(e.pointerType=='touch')return;const x=e.target.closest&&e.target.closest(Q);if(x==de)return;ve();if(!x)return;de=x;reloj=setTimeout(()=>pon(x),350)});
+document.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible')&&e.target.matches('button,a,summary')){ve();de=e.target;reloj=setTimeout(()=>pon(de||e.target),500)}});
+['pointerdown','wheel','focusout'].forEach(n=>document.addEventListener(n,ve,{passive:true}));document.addEventListener('keydown',ve);document.documentElement.addEventListener('pointerleave',ve)})();
+const C$=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+// El texto de /botonesLista → 36 botones. ir = -1: usa infrarrojo, pero ese tablero no dice el código
+function leeLista(t){const L=t.split('\n').map(x=>x.replace(/\r$/,'')),f=L.indexOf('FIN'),b=[];if(L[0]!='BOTONES 1'||f<0)throw Error('La lista ha llegado mal');L.slice(1,f).forEach(x=>{const p=x.split('|');b.push({n:+p[0],nombre:p.slice(7).join('|').trim(),encendido:p[1]=='1',espnow:[+p[2],+p[3]],rf:[+p[4],+p[5]],ir:+p[6]?[-1,-1]:[0,0]})});L.slice(f+1).forEach(x=>{const m=/^IR (\d+)\|(\d+)\|(\d+)$/.exec(x),q=m&&b.find(y=>y.n==m[1]);if(q)q.ir=[+m[2],+m[3]]});return b}
+const pelado=s=>s.replace(/^B\d+\s*[-–:. ]\s*/i,'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(),hexa=v=>v.toString(16).toUpperCase().padStart(6,'0');
+const sinUsar=b=>/^bot[oó]n ?\d*$/.test(pelado(b.nombre))||!b.nombre;
+// Sus códigos: [llave, cómo se lee, encender o apagar]
+function codigos(b){const l=[],u=(m,t,v)=>{if(!v[0]&&!v[1])return;v.forEach((c,i)=>{if(c>0&&!l.some(x=>x[0]==m+c))l.push([m+c,t(c),i])})};[...new Set(b.espnow.filter(c=>c>0).map(c=>Math.ceil(c/2)))].forEach(n=>l.push(['e'+n,'ESP-NOW '+n,0]));u('r',c=>'radiofrecuencia '+c,b.rf);u('i',c=>'infrarrojo '+hexa(c),b.ir);return l}
+function manda(b){const t=[],[x,y]=b.espnow;if(x||y)t.push('📡 ESP-NOW '+(y==x+1&&x%2?y/2:'códigos '+x+' y '+y));if(b.rf[0]||b.rf[1])t.push('📻 RF '+(b.rf[0]==b.rf[1]||!b.rf[1]?b.rf[0]:!b.rf[0]?b.rf[1]:b.rf[0]+' / '+b.rf[1]));if(b.ir[0]<0)t.push('📺 Infrarrojo (código sin leer)');else if(b.ir[0]||b.ir[1])t.push('📺 IR '+b.ir.filter(c=>c).map(hexa).join(' / '));return t}
+const quienB=(T,[t,n],solo)=>{const b=T[t].botones.find(x=>x.n==n);return(solo?'':T[t].nombre+', ')+'botón '+n+(b.nombre?' «'+b.nombre+'»':'')};
+// nivel 3 = mismo código en el mismo tablero · 2 = para mirar · 1 = normal. en = [[tablero, botón]...]
+function analiza(T,ap){const A=new Map(),pon=(nivel,tit,det,en,cl,ca)=>{const de=en.map(([t,n])=>T[t].ip.split('.').pop()+'-'+n).join('_'),j=nivel+cl[0]+tit+de,y=A.get(j);if(y){if(!y.txt.includes(ca))y.txt.push(ca);return}A.set(j,{k:(cl+'/'+de).replace(/[^a-z0-9.\/*_-]/gi,''),nivel,tit,det,en,txt:[ca]})},M=new Map(),N=new Map();
+T.forEach((t,i)=>t.botones.forEach(b=>{const cs=codigos(b);cs.forEach(([k,tx,q])=>{if(!M.has(k))M.set(k,{tx,l:[]});M.get(k).l.push([i,b.n,q,b])});if(!sinUsar(b)){const n=pelado(b.nombre);if(!N.has(n))N.set(n,[]);N.get(n).push([i,b.n,cs.map(c=>c[0]),b])}if(cs.some(c=>c[0]=='e64'||c[0]=='e127'||/^e/.test(c[0])&&+c[0].slice(1)>255))pon(2,'Número de ESP-NOW que no vale','El 64 y el 127 los usan los tableros para otra cosa, y no puede pasar de 255. Pon otro número.',[[i,b.n]],'raro',cs[0][1])}));
+M.forEach(({tx,l},k)=>{T.forEach((t,i)=>{const m=l.filter(x=>x[0]==i);if(m.length<2)return;pon(3,'Repetido en '+t.nombre,'Al pulsar uno se mueve también lo del otro.'+(m.some(x=>x[2])&&m.some(x=>!x[2])?' Además, el código de encender uno es el de apagar otro.':''),m.map(x=>[i,x[1]]),k,tx)});
+const o=l.filter(x=>!sinUsar(x[3]));if(new Set(o.map(x=>x[0])).size<2)return;const iguales=new Set(o.map(x=>pelado(x[3].nombre))).size==1;pon(iguales?1:2,iguales?'El mismo enchufe desde varios tableros':'Mismo código, nombres distintos',iguales?'Es normal: así llegas a él desde más sitios de la casa.':'O es el mismo enchufe con dos nombres, o uno de los dos lleva un código equivocado.',o.map(x=>[x[0],x[1]]),k,tx)});
+N.forEach((l,n)=>{T.forEach((t,i)=>{const m=l.filter(x=>x[0]==i);if(m.length>1)pon(2,'Nombre repetido en '+t.nombre,'Con la voz no sabrá a cuál te refieres.',m.map(x=>[i,x[1]]),'nom','«'+m[0][3].nombre+'»')});
+const c=l.filter(x=>x[2].length);if(new Set(c.map(x=>x[0])).size>1&&!c.some((x,i)=>c.some((y,j)=>j>i&&x[0]!=y[0]&&x[2].some(k=>y[2].includes(k)))))pon(2,'Mismo nombre, códigos distintos','Si es el mismo aparato, en uno de los tableros el código está mal, o llegas a él por dos caminos. Si son dos aparatos, cámbiale el nombre a uno.',c.map(x=>[x[0],x[1]]),'cod','«'+c[0][3].nombre+'»')});
+const s=new Set(ap);return[...A.values()].map(a=>({...a,ok:a.nivel>1&&s.has(a.k)})).sort((a,b)=>b.nivel-a.nivel||a.en[0][0]-b.en[0][0]||a.en[0][1]-b.en[0][1])}
+const BOLA=['✅','🔵','🟠','🔴'],nv=a=>a.ok?0:a.nivel;
+// Pinta todo en «caja». o = {ver: tablero o '', solo: con aviso, marca: f(clave, sí), cambia: f()}
+function pintaComp(caja,T,ap,o){const A=analiza(T,ap),de=new Map();A.forEach(a=>a.en.forEach(([t,n])=>{const k=t+'/'+n;if(!de.has(k))de.set(k,[]);de.get(k).push(a)}));caja.innerHTML='';
+const dice=(a,t,n)=>BOLA[nv(a)]+' '+a.tit+(a.ok?' (a propósito)':'')+': '+a.txt.join(', ')+(a.en.length>1?'\nTambién en: '+a.en.filter(x=>x[0]!=t||x[1]!=n).map(x=>quienB(T,x,x[0]==t)).join(', ')+'.':'')+'\n'+a.det;
+const lin=a=>{const e=C$('div','av n'+nv(a)),d=C$('div');d.append(C$('b','',BOLA[nv(a)]+' '+a.tit+': '+a.txt.join(', ')),C$('small','',a.en.map(x=>quienB(T,x)).join(' · ')),C$('small','',a.det));e.append(d);if(o.marca&&a.nivel>1){const b=C$('button','',a.ok?'↩️ Volver a avisar':'✅ Es a propósito');b.onclick=()=>o.marca(a.k,!a.ok);e.append(b)}return e};
+const n=v=>A.filter(a=>nv(a)==v).length,r=C$('div','card'),h=C$('b','',!T.length?'':n(3)+n(2)?'':'✅ Todo bien: no hay nada repetido.');if(n(3)+n(2))h.textContent=[n(3)&&'🔴 '+n(3)+(n(3)>1?' repetidos':' repetido')+' en el mismo tablero',n(2)&&'🟠 '+n(2)+' para mirar'].filter(Boolean).join(' · ');r.id='resumen';r.append(h);A.filter(a=>nv(a)>1).forEach(a=>r.append(lin(a)));
+[[1,'🔵 Normales: el mismo enchufe desde varios tableros'],[0,'✅ A propósito: ya no avisan']].forEach(([v,t])=>{if(!n(v))return;const d=C$('details');d.style.marginTop='10px';d.append(C$('summary','',t+' ('+n(v)+')'));A.filter(a=>nv(a)==v).forEach(a=>d.append(lin(a)));r.append(d)});caja.append(r);
+const ids=T.map((_,i)=>i).filter(i=>o.ver===''||o.ver==null||T[i].ip==o.ver),m=C$('div','marco'),t=C$('table','cmp'),H=C$('tr');H.append(C$('th','','Nº'));ids.forEach(i=>H.append(C$('th','',T[i].nombre)));t.append(H);
+const filas=Math.max(36,...T.map(t=>t.botones.length));for(let k=1;k<=filas;k++){if(o.solo&&!ids.some(i=>(de.get(i+'/'+k)||[]).some(a=>nv(a)>1)))continue;const f=C$('tr');f.append(C$('td','',k));ids.forEach(i=>{const b=T[i].botones.find(x=>x.n==k),c=C$('td');if(b){const l=de.get(i+'/'+k)||[],v=Math.max(-1,...l.map(nv));c.dataset.c=i+'/'+k;if(sinUsar(b))c.classList.add('v');if(l.length){if(v>1)c.classList.add('n'+v);const p=C$('button','punto n'+v);p.dataset.tip=l.map(a=>dice(a,i,k)).join('\n\n');p.setAttribute('aria-label',['A propósito','Normal','Para mirar','Repetido'][v]+': botón '+k+' de '+T[i].nombre);const luz=s=>new Set(l.flatMap(a=>a.en.map(x=>x.join('/')))).forEach(q=>{const z=t.querySelector('[data-c="'+q+'"]');if(z)z.classList.toggle('pareja',s)});p.onmouseenter=p.onfocus=()=>luz(true);p.onmouseleave=p.onblur=()=>luz(false);p.onclick=()=>{const d=C$('dialog'),x=C$('button','cerrar','✕');x.setAttribute('aria-label','Cerrar');x.onclick=()=>d.close();d.onclose=()=>d.remove();d.append(C$('h2','','Botón '+k+' de '+T[i].nombre),x,C$('p','',(b.nombre||'Sin nombre')+' · '+(manda(b).join(' · ')||'no manda nada')));l.forEach(a=>{const e=lin(a),q=e.querySelector('button');if(q)q.addEventListener('click',()=>d.close());d.append(e)});const w=C$('a','','✏️ Abrir su página en el tablero, para cambiarlo');w.href='http://'+T[i].ip+(k<19?'/configTouchAdvanced':'/configTablero2');w.target='_blank';w.rel='noopener';d.append(w);document.body.append(d);d.showModal()};c.append(p)}c.append(C$('b','',b.nombre||'Sin nombre'));const q=manda(b);(q.length?q:['Sin código: no manda nada']).forEach(x=>c.append(C$('small','',x)))}f.append(c)});t.append(f)}
+m.append(t);if(T.length){if(t.rows.length<2)m.append(C$('p','nota','Ningún botón tiene aviso.'));caja.append(m)}return A}
+function bajar(n,tipo,t){const a=C$('a');a.href=URL.createObjectURL(new Blob([t],{type:tipo}));a.download=n;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}
+function enTexto(T,A,f){const l=['BOTONES DE LOS TABLEROS  ·  '+f,''];l.push('AVISOS');const v=A.filter(a=>nv(a)>1);if(!v.length)l.push('  Ninguno.');v.forEach(a=>l.push('  '+(a.nivel==3?'[REPETIDO] ':'[MIRAR] ')+a.tit+': '+a.txt.join(', '),'      '+a.en.map(x=>quienB(T,x)).join(' / ')));T.forEach(t=>{l.push('',t.nombre.toUpperCase()+'  ('+t.ip+')');t.botones.forEach(b=>l.push('  '+String(b.n).padStart(2)+'  '+(b.nombre||'Sin nombre').padEnd(28)+'  '+(manda(b).map(x=>x.replace(/^\S+ /,'')).join('  +  ')||'no manda nada')))});return '\ufeff'+l.join('\r\n')+'\r\n'}
+const $=i=>document.getElementById(i);let T=[],A=[],ap=[],cuando='';
+const pinta=()=>{A=pintaComp($('caja'),T,ap,{ver:$('ver').value,solo:$('solo').checked})};
+const vale=d=>d&&d.tipo=='tableros'&&Array.isArray(d.tableros)&&d.tableros.every(t=>typeof t.nombre=='string'&&typeof t.ip=='string'&&Array.isArray(t.botones)&&t.botones.every(b=>Number.isInteger(b.n)&&typeof b.nombre=='string'&&['espnow','rf','ir'].every(k=>Array.isArray(b[k])&&b[k].length==2&&b[k].every(Number.isInteger))));
+const dia=d=>new Date(d.fecha).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});
+async function abre(fs){const D=[],mal=[];for(const f of fs){try{const d=JSON.parse(await f.text());if(!vale(d))throw 0;D.push(d)}catch(e){mal.push(f.name)}}
+D.sort((a,b)=>new Date(a.fecha)-new Date(b.fecha));const M=new Map();D.forEach(d=>d.tableros.forEach(t=>M.set(t.ip,t)));
+$('msg').textContent=(mal.length?'❌ No es un archivo de 🔍 Comparar: '+mal.join(', ')+'. ':'')+(D.length?'✅ Datos del '+D.map(dia).join(' y del '):'');if(!D.length)return;
+T=[...M.values()];ap=Array.isArray(D.at(-1).aproposito)?D.at(-1).aproposito:[];cuando=dia(D.at(-1));
+const s=$('ver');s.innerHTML='';s.add(new Option('Todos los tableros',''));T.forEach(t=>s.add(new Option(t.nombre,t.ip)));$('txt').disabled=false;
+const c=$('cambios');c.innerHTML='';if(D.length>1){const a=D[0],z=D.at(-1),k=C$('div','card');k.append(C$('b','','📅 Qué ha cambiado entre el '+dia(a)+' y el '+dia(z)));let n=0;const pon=x=>{n++;k.append(C$('small','nota',x))};
+z.tableros.forEach(t=>{const v=a.tableros.find(x=>x.ip==t.ip);if(!v){pon('➕ '+t.nombre+': no estaba en el primero');return}t.botones.forEach(b=>{const w=v.botones.find(x=>x.n==b.n),f=x=>x?(x.nombre||'Sin nombre')+' ('+(manda(x).join(', ')||'sin código')+')':'no estaba';if(f(w)!=f(b))pon('✏️ '+t.nombre+', botón '+b.n+': '+f(w)+' → '+f(b))})});a.tableros.forEach(t=>{if(!z.tableros.some(x=>x.ip==t.ip))pon('➖ '+t.nombre+': no está en el segundo')});if(!n)k.append(C$('p','nota','Nada: son iguales.'));[...k.querySelectorAll('small')].forEach(x=>x.style.display='block');c.append(k)}pinta()}
+$('f').onchange=e=>abre(e.target.files);$('ver').onchange=$('solo').onchange=pinta;$('txt').onclick=()=>bajar('tableros.txt','text/plain;charset=utf-8',enTexto(T,A,cuando));
+document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();abre(e.dataTransfer.files)};$('ver').add(new Option('Todos los tableros',''));
+</script></body></html>

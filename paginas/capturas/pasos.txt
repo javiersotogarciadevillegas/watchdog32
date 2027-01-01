@@ -7,11 +7,11 @@ Las pantallas (pantallas.html) son las del programa, congeladas, con una casa in
 #frase || La casilla de órdenes || Escribe o dicta una frase, como «apaga el botón 15», y pulsa Hacerlo. En el PC, haz clic dentro y pulsa Windows y H para hablar.
 #esc || Tus escenas || Un botón azul por cada escena. Al pulsarlo la hace en ese momento, tenga hora puesta o no. Mientras la hace, dice por dónde va.
 .card:has(#pausaTxt) || Pausar todo || Mientras dura, el Watchdog no toca nada por su cuenta. Gana a todo lo demás. Hazlo antes de grabar una cámara o de desenchufar algo.
-#filtro || Buscar y añadir || Busca por nombre, IP o número de botón, o enseña solo una parte. Aquí están también el mapa y Añadir aparato.
+#filtro || Buscar y añadir || Busca por nombre, IP o número de botón, o enseña solo una parte. Aquí están también el mapa, Añadir aparato y Nuevo título, para hacer grupos.
 label:has(#porip) || Ordenar por IP || Marcada, los aparatos salen por su IP. Sin marcar, salen en tu orden y los puedes arrastrar. Tu orden no se pierde al marcarla.
 
 # cuadro | Los cuadros del Panel, uno por aparato
-#aps .grupo >> nth=0 || El título del grupo || Lo pones tú en Aparatos. Manda sobre todo lo que tiene debajo.
+#aps .grupo >> nth=0 || El título del grupo || Lo pones tú. El lápiz le cambia el nombre, las flechas lo mueven con todo lo que tiene debajo y la papelera quita solo el título.
 #aps .ap >> nth=1 >> .e || Cómo está || Verde funciona, rojo no responde, naranja está a medias. Aquí van 2 de 3 fallos: con uno más, el Watchdog la reinicia.
 #aps .ap >> nth=1 >> dl || Los datos || Si tiene corriente, cuánto tarda en contestar, cuántas veces contesta, cuántas la ha reiniciado y si el dato es seguro.
 #aps .ap >> nth=1 >> .hor || Su horario || Aparece solo si le has puesto uno. Aquí, encendida de 8 de la mañana a medianoche.
@@ -137,6 +137,15 @@ label:has(#te) || Sensor de temperatura || La temperatura sale arriba en el Pane
 #tabs .ap >> nth=0 >> .asa || El orden importa || Arrástralo. El primero que conteste es el que emite la radiofrecuencia.
 #tabs .ap >> nth=0 >> button:has-text("Comprobar") || Comprobar || Mira si el tablero contesta y si la contraseña es buena.
 #mas || Añadir tablero || Caben 8. Los botones se pueden leer de 4.
+
+# comparar | Comparar los tableros
+#lee || Actualizar || Vuelve a leer todos los tableros. Púlsalo después de corregir algo en ellos.
+#ver || Qué se ve || Todos a la vez, o uno solo. En el móvil sale uno cada vez.
+#json || Descargar || El JSON es para el comparador del PC; el TXT, para leerlo.
+#resumen > .av >> nth=0 || Un repetido || Dice qué código es y qué botones lo tienen.
+#resumen > .av >> nth=0 >> button || Es a propósito || Si lo quieres así, púlsalo y deja de avisar.
+.punto.n3 >> nth=0 || La bolita || Roja si hay un repetido. Ponte encima, o tócala, y te dice con cuál choca.
+.punto.n1 >> nth=0 || Azul || El mismo enchufe desde otro tablero. Es normal.
 
 # registro | El registro
 a:has-text("Descargar") || Descargar completo || Aquí salen los últimos 60. En el fichero van muchos más.

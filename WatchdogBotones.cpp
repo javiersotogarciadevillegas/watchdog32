@@ -299,6 +299,20 @@ static String pulsar(BotonWeb& b, bool encender, bool* confirma, String& aviso) 
 
 String pulsarBoton(int n, bool encender, bool* confirma, String& aviso) { return pulsar(botones[n], encender, confirma, aviso); }
 
+// 🔃 «Está al revés»: cambia lo que pone, sin mandar nada al enchufe. Las luces compartidas
+// (WatchdogSincro.cpp) lo ven como un cambio más y se lo pasan a los tableros
+String corregirEstado(int n, bool encendido) {
+  BotonWeb& b = botones[n];
+  uint8_t e = encendido ? EST_ON : EST_OFF;
+  if (!seSabeComoQueda(b)) return "«" + b.nombre + "» tiene un solo código: cambia cada vez y no se sabe cómo está";
+  if (idEsp(b) && (b.tipo != BOTON_TABLERO || b.tab)) estadoID[idEsp(b)] = e;
+  for (int k = 0; k < numBotones; k++) if (k == n || mismoMando(botones[k], b)) botones[k].estado = e;
+  uint8_t queda = estadoBoton(b);
+  if ((queda == EST_ON || queda == EST_ON_CONF) != encendido) return "Ese botón lo lleva un tablero: corrígelo en él, en Diagnóstico NVS";
+  anadirLog(b.nombre, String("🔃 Corregido a mano, sin mandar nada: está ") + (encendido ? "encendido" : "apagado"));
+  return "";
+}
+
 // Un aparato sin IP (no se puede vigilar): solo se enciende y se apaga, con su botón
 String pulsarAparato(int i, bool encender, bool* confirma, String& aviso) {
   int n = botonDeAparato(dispositivos[i]);

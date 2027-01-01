@@ -120,8 +120,8 @@ static void apuntarNombre(String& lista, int& cuantos, const String& n) {
   if (cuantos++ < 8) lista += (lista.length() ? ", " : "") + n;
 }
 
-// Pide la lista a un tablero. Devuelve "" o qué ha fallado
-static String pedirLista(const TableroWeb& tb, BotonWeb* nuevo, bool* encendido, int espera) {
+// Baja la lista de un tablero tal como la da. Devuelve "" o qué ha fallado
+static String bajarLista(const TableroWeb& tb, int espera, String& txt) {
   if (WiFi.status() != WL_CONNECTED) return "No hay WiFi";
   esp_task_wdt_reset();
   HTTPClient http;
@@ -131,13 +131,24 @@ static String pedirLista(const TableroWeb& tb, BotonWeb* nuevo, bool* encendido,
   http.setConnectTimeout(espera);
   http.setTimeout(espera * 3);
   int cod = http.GET();
-  String txt = cod == 200 ? http.getString() : String();
+  txt = cod == 200 ? http.getString() : String();
   http.end();
   esp_task_wdt_reset();
   if (cod < 0)    return tb.nombre + " (" + tb.ip + ") no contesta. ¿Está encendido?";
   if (cod == 401) return "La contraseña de " + tb.nombre + " no es correcta. Ponla en 🧩 Periféricos";
   if (cod == 404 || (cod == 200 && !txt.startsWith("BOTONES 1\n"))) return tb.nombre + " lleva un programa antiguo. Actualízalo a la versión del 29/12/2026 o más nueva";
   if (cod != 200) return tb.nombre + " ha contestado con el error " + String(cod);
+  if (txt.indexOf("\nFIN") < 0) return "La lista de " + tb.nombre + " ha llegado cortada. Vuelve a probar";
+  return "";
+}
+
+// 🔍 Para la página Comparar: la interpreta ella, así no gasta memoria aquí
+String listaDeTablero(int t, String& txt) { return bajarLista(tableros[t], 2000, txt); }
+
+// Pide la lista a un tablero y la traduce. Devuelve "" o qué ha fallado
+static String pedirLista(const TableroWeb& tb, BotonWeb* nuevo, bool* encendido, int espera) {
+  String txt, error = bajarLista(tb, espera, txt);
+  if (error.length()) return error;
   int pos = txt.indexOf('\n') + 1;
   for (int n = 0; n < N_TAB; n++) {
     int fin = txt.indexOf('\n', pos);
